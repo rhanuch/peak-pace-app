@@ -54,7 +54,8 @@ const isOpen = (selector: string) => page.$eval(selector, (d) => (d as HTMLDialo
 const setRows = () =>
   page.$$eval('.block', (bs) => bs.map((b) =>
     [...b.querySelectorAll<HTMLElement>('.set-row:not(.set-head):not(.adding):not(.editing)')]
-      .map((r) => r.innerText.replace('✎', '').replace(/\s+/g, ' ').trim())));
+      // celda por celda: innerText de una fila-botón no separa las celdas en Chrome de Linux
+      .map((r) => [...r.children].map((c) => c.textContent!.trim()).filter(Boolean).join(' '))));
 async function fillAddRow(block: number, reps: string, weight: string) {
   const row = (await page.$$('.block .set-row.adding'))[block];
   const [r, w] = await row.$$('input[type=text]');
@@ -114,17 +115,17 @@ describe('sesión', () => {
   test('«Agregar» solo se activa con datos; «Repetir» y «Deshacer» son explícitos', async () => {
     expect(await addDisabled()).toBe(true);
     await fillAddRow(0, '20', '9');
-    expect(await setRows()).toEqual([['1 20 9']]);
+    await expect.poll(setRows).toEqual([['1 20 9']]);
     expect(await toastText()).toContain('Serie 1 agregada');
     expect(await addDisabled()).toBe(true); // la fila nueva queda vacía: tocar Agregar de nuevo no hace nada
 
     await clickText('.block .set-row.adding button', 'Repetir 20 reps · 9 lb');
-    expect(await setRows()).toEqual([['1 20 9', '2 20 9']]);
+    await expect.poll(setRows).toEqual([['1 20 9', '2 20 9']]);
     await clickText('.toast button', 'Deshacer');
-    expect(await setRows()).toEqual([['1 20 9']]);
+    await expect.poll(setRows).toEqual([['1 20 9']]);
 
     await fillAddRow(0, '20', '9');
-    expect(await setRows()).toEqual([['1 20 9', '2 20 9']]);
+    await expect.poll(setRows).toEqual([['1 20 9', '2 20 9']]);
   });
 
   test('editar una serie: guardar, cancelar y borrar', async () => {
@@ -133,7 +134,7 @@ describe('sesión', () => {
     const reps = await page.$('.set-row.editing input[type=text]');
     await reps!.click({ count: 3 }); await reps!.type('15');
     await page.click('.set-row.editing button[type=submit]'); await settle();
-    expect(await setRows()).toEqual([['1 15 9', '2 20 9']]);
+    await expect.poll(setRows).toEqual([['1 15 9', '2 20 9']]);
 
     await edit(1);
     await clickText('.set-row.editing button', 'Cancelar');
@@ -146,12 +147,12 @@ describe('sesión', () => {
 
     await edit(1);
     await clickText('.set-row.editing button', 'Borrar serie');
-    expect(await setRows()).toEqual([['1 20 9']]);
+    await expect.poll(setRows).toEqual([['1 20 9']]);
     await clickText('.toast button', 'Deshacer');
-    expect(await setRows()).toEqual([['1 15 9', '2 20 9']]);
+    await expect.poll(setRows).toEqual([['1 15 9', '2 20 9']]);
     await edit(1);
     await clickText('.set-row.editing button', 'Borrar serie');
-    expect(await setRows()).toEqual([['1 20 9']]);
+    await expect.poll(setRows).toEqual([['1 20 9']]);
   });
 
   test('la siguiente sesión sugiere el ejercicio existente y su unidad', async () => {
@@ -233,17 +234,17 @@ describe('medidas y tiempos (Hyrox o cualquier entrenamiento)', () => {
     await w.type('152'); await d.type('0,05'); await t.type('abc');
     await (await row.$('button[type=submit]'))!.click(); await settle();
     expect(lastAlert).toContain('minutos:segundos'); // error que dice qué hacer, y no se agrega nada
-    expect(await setRows()).toEqual([[]]);
+    await expect.poll(setRows).toEqual([[]]);
     expect(await w.evaluate((i) => (i as HTMLInputElement).value)).toBe('152'); // lo escrito sigue ahí
     await t.click({ count: 3 }); await t.type('205'); // como un cronómetro: 2:05
     await (await row.$('button[type=submit]'))!.click(); await settle();
-    expect(await setRows()).toEqual([['1 152 0,05 2:05']]);
+    await expect.poll(setRows).toEqual([['1 152 0,05 2:05']]);
     await clickText('.block .set-row.adding button', 'Repetir 152 kg · 0,05 km · 2:05');
-    expect(await setRows()).toEqual([['1 152 0,05 2:05', '2 152 0,05 2:05']]);
+    await expect.poll(setRows).toEqual([['1 152 0,05 2:05', '2 152 0,05 2:05']]);
     const [w3, d3, t3] = await (await page.$('.block .set-row.adding'))!.$$('input[type=text]');
     await w3.type('152'); await d3.type('0,05'); await t3.type('1:45.3'); // décimas: no se leen como h:min:s
     await (await page.$('.block .set-row.adding button[type=submit]'))!.click(); await settle();
-    expect(await setRows()).toEqual([['1 152 0,05 2:05', '2 152 0,05 2:05', '3 152 0,05 1:45,3']]);
+    await expect.poll(setRows).toEqual([['1 152 0,05 2:05', '2 152 0,05 2:05', '3 152 0,05 1:45,3']]);
     await page.click('button[aria-label^="Editar serie 3:"]'); await settle();
     await clickText('.set-row.editing button', 'Borrar serie'); // la deja como estaba para los tests que siguen
     hyroxUrl = page.url();
@@ -326,7 +327,7 @@ describe('respaldo y offline', () => {
     expect((await page.$$('.card')).length).toBe(3);
     await page.goto(hyroxUrl); await settle();
     expect(await durations()).toEqual(['1', '18', '40', '', '4', '10']);
-    expect(await setRows()).toEqual([['1 152 0,05 2:05', '2 152 0,05 2:05']]);
+    await expect.poll(setRows).toEqual([['1 152 0,05 2:05', '2 152 0,05 2:05']]);
   });
 
   test('sin conexión la app sigue abriendo', async () => {
