@@ -155,9 +155,13 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .chart text { fill: var(--muted); font-size: 10px; }
 .chart figcaption { color: var(--muted); font-size: 0.8rem; text-align: center; }
 
-.install { background: var(--surface); border-radius: 12px; padding: 0 0.75rem; }
-.install summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.install { flex-basis: 100%; background: var(--surface); color: var(--text); border-radius: 12px; padding: 0.75rem; font-size: 1rem; text-align: left; }
 .install p { margin: 0 0 0.75rem; }
-footer { color: var(--muted); font-size: 0.85rem; text-align: center; padding-top: 1rem; }
-footer a { min-height: 44px; display: inline-flex; align-items: center; }
+.install p:last-child { margin: 0; }
+footer {
+  color: var(--muted); font-size: 0.85rem; padding-top: 1rem;
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 0.5rem;
+}
+footer a, footer .link { min-height: 44px; display: inline-flex; align-items: center; }
+.link { background: none; border: none; padding: 0; color: inherit; font-size: inherit; text-decoration: underline; }
 .block-head h2 { min-width: 0; overflow-wrap: anywhere; }
