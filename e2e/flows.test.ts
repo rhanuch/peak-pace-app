@@ -222,12 +222,18 @@ describe('medidas y tiempos (Hyrox o cualquier entrenamiento)', () => {
     expect(await setRows()).toEqual([['1 152 0,05 2:05']]);
     await clickText('.block .set-row.adding button', 'Repetir 152 kg · 0,05 km · 2:05');
     expect(await setRows()).toEqual([['1 152 0,05 2:05', '2 152 0,05 2:05']]);
+    const [w3, d3, t3] = await (await page.$('.block .set-row.adding'))!.$$('input[type=text]');
+    await w3.type('152'); await d3.type('0,05'); await t3.type('1:45.3'); // décimas: no se leen como h:min:s
+    await (await page.$('.block .set-row.adding button[type=submit]'))!.click(); await settle();
+    expect(await setRows()).toEqual([['1 152 0,05 2:05', '2 152 0,05 2:05', '3 152 0,05 1:45,3']]);
+    await page.click('button[aria-label="Editar serie 3"]'); await settle();
+    await clickText('.set-row.editing button', 'Borrar serie'); // la deja como estaba para los tests que siguen
     hyroxUrl = page.url();
   });
 
   test('tiempo del ejercicio y tiempo total son opcionales, en h/min/s, y quedan guardados', async () => {
     expect(await durations()).toEqual([]); // plegados mientras no se usan
-    await clickText('.block summary', 'Tiempo');
+    await clickText('.block summary', 'Tiempo del bloque');
     const [, em, es] = await page.$$('.block .duration input');
     await em.type('4'); await es.type('10');
     await clickText('summary', 'Tiempo total');

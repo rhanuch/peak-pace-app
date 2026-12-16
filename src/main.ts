@@ -105,13 +105,13 @@ const optional = (key: string, summary: string, filled: boolean, ...content: Chi
 /** Duración en h, min y s; se guarda en segundos (vacío = sin tiempo). */
 function durationField(label: string, seconds: number | undefined, save: (s: number | undefined) => Promise<unknown>) {
   const t = seconds ?? 0;
-  const parts = ([['h', Math.floor(t / 3600)], ['min', Math.floor((t % 3600) / 60)], ['s', t % 60]] as const).map(([unit, v]) =>
+  const parts = ([['h', Math.floor(t / 3600)], ['min', Math.floor((t % 3600) / 60)], ['s', Math.round((t % 60) * 10) / 10]] as const).map(([unit, v]) =>
     h('label', { class: 'duration-part' },
-      h('input', { type: 'text', inputmode: 'numeric', 'aria-label': `${label}: ${unit}`, value: seconds != null && (v || unit !== 'h') ? String(v) : '' }),
+      h('input', { type: 'text', inputmode: 'numeric', 'aria-label': `${label}: ${unit}`, value: seconds != null && (v || unit !== 'h') ? fmtNum(v) : '' }),
       unit));
   const read = () => {
     const vs = parts.map((p) => parseNum(p.querySelector('input')!.value, label));
-    return vs.every((v) => v == null) ? undefined : Math.round(vs.reduce<number>((acc, v) => acc * 60 + (v ?? 0), 0));
+    return vs.every((v) => v == null) ? undefined : Math.round(vs.reduce<number>((acc, v) => acc * 60 + (v ?? 0), 0) * 10) / 10;
   };
   return h('div', { class: 'duration', role: 'group', 'aria-label': label, ...autosave(() => save(read())) }, ...parts);
 }
@@ -142,17 +142,23 @@ const fmtNum = (n: number) => n.toLocaleString('es', { maximumFractionDigits: 2 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const fmtBytes = (b = 0) => (b < 1e6 ? `${fmtNum(b / 1e3)} KB` : `${fmtNum(b / 1e6)} MB`);
 const pad = (n: number) => String(n).padStart(2, '0');
-/** 92 → «1:32»; 3735 → «1:02:15». */
-const fmtDuration = (t: number) =>
-  t >= 3600 ? `${Math.floor(t / 3600)}:${pad(Math.floor((t % 3600) / 60))}:${pad(t % 60)}` : `${Math.floor(t / 60)}:${pad(t % 60)}`;
+/** Segundos (con décimas) → «1:32», «1:45,3», «1:02:15». */
+const fmtDuration = (t: number) => {
+  const tenths = Math.round(t * 10), s = Math.floor(tenths / 10), d = tenths % 10;
+  const sec = `${pad(s % 60)}${d ? `,${d}` : ''}`;
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}:${sec}` : `${Math.floor(s / 60)}:${sec}`;
+};
 
-/** Tiempo de una serie en un solo campo: «1:32», «1.32» o solo dígitos como un cronómetro («132» = 1:32). */
+/** Tiempo de una serie en un solo campo: «1:32», «1:45,3» (décimas, como un split de remo) o solo dígitos como un
+ *  cronómetro («132» = 1:32). «:» separa h:min:s; «,» o «.» solo marcan las décimas de los segundos. */
 function parseDuration(raw: string, field: string) {
   const s = raw.trim();
   if (!s) return undefined;
-  const parts = /^\d+$/.test(s) ? [s.slice(0, -4), s.slice(-4, -2), s.slice(-2)] : s.split(/[:.,]/);
-  if (parts.length > 3 || parts.some((p) => !/^\d*$/.test(p))) throw new Error(`${field}: escribe minutos:segundos, por ejemplo 1:30`);
-  return parts.reduce((acc, p) => acc * 60 + Number(p || 0), 0);
+  const parts = /^\d+$/.test(s) ? [s.slice(0, -4), s.slice(-4, -2), s.slice(-2)] : s.split(':');
+  const ok = parts.length <= 3 && parts.every((p, i) => (i === parts.length - 1 ? /^\d*([.,]\d+)?$/ : /^\d*$/).test(p));
+  if (!ok) throw new Error(`${field}: escribe minutos:segundos, por ejemplo 1:30 o 1:45,3`);
+  const t = parts.reduce((acc, p) => acc * 60 + Number(p.replace(',', '.') || 0), 0);
+  return Math.round(t * 10) / 10; // ponytail: décimas como máximo; centésimas si alguien las pide
 }
 
 const MEASURE_NAME: Record<db.Measure, string> = { reps: 'Reps', weight: 'Peso', distance: 'Distancia', time: 'Tiempo', calories: 'Calorías' };
@@ -362,7 +368,7 @@ function blockView({ sessionExercise: se, exercise, sets }: db.Block) {
             disabled: has(m) ? se.measures.length === 1 : full,
             onclick: act(() => patch({ measures: has(m) ? se.measures.filter((x) => x !== m) : [...se.measures, m] })),
           }, MEASURE_NAME[m])))),
-      optional(`time-${se.id}`, 'Tiempo', se.durationSeconds != null,
+      optional(`time-${se.id}`, 'Tiempo del bloque', se.durationSeconds != null,
         durationField(`Tiempo de ${exercise.name}`, se.durationSeconds, (durationSeconds) => patch({ durationSeconds }))),
     ),
     h('div', { class: `set-table m${se.measures.length}` },
