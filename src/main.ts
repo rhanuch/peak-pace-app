@@ -50,6 +50,20 @@ function lazyImg(blob: Blob, cls: string) {
   return img;
 }
 
+// Hoja «Instalar app». Contenido fijo: seguro como markup.
+const installSheet = h('dialog', { class: 'sheet', 'aria-labelledby': 'install-title' });
+const shareIcon = '<svg class="glyph" viewBox="0 0 24 24" aria-label="Compartir"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M7 11H5v10h14V11h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+installSheet.innerHTML = `
+  <h2 id="install-title">Instalar Peak Pace</h2>
+  <p class="muted">Queda en tu pantalla de inicio: se abre a pantalla completa, funciona sin conexión y el navegador no borra tus datos.</p>
+  <section><h3>iPhone · Safari</h3>
+    <ol><li>Toca Compartir ${shareIcon}</li><li>Elige «Agregar a inicio»</li><li>Toca «Agregar»</li></ol></section>
+  <section><h3>Android · Chrome</h3>
+    <ol><li>Abre el menú <span class="glyph">⋮</span></li><li>Toca «Instalar app»</li></ol></section>
+  <form method="dialog"><button class="primary wide">Listo</button></form>`;
+installSheet.onclick = (e) => e.target === installSheet && installSheet.close();
+document.body.append(installSheet);
+
 const photoDialog = h('dialog', { class: 'photo-dialog', 'aria-label': 'Foto de la sesión' });
 photoDialog.onclick = () => photoDialog.close();
 document.body.append(photoDialog);
@@ -72,7 +86,6 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const fmtBytes = (b = 0) => (b < 1e6 ? `${fmtNum(b / 1e3)} KB` : `${fmtNum(b / 1e6)} MB`);
 const setText = (s: db.SetInput, unit: db.WeightUnit) =>
   [s.reps != null && `${fmtNum(s.reps)} reps`, s.weight != null && `${fmtNum(s.weight)} ${unit}`].filter(Boolean).join(' · ') || '—';
-const setLabel = (i: number) => h('span', { class: 'set-n' }, `Serie ${i + 1}`);
 
 /** Acepta coma decimal (teclado en español). */
 function parseNum(raw: string, field: string) {
@@ -150,21 +163,9 @@ async function homeView() {
           ))))
       : h('p', { class: 'empty' }, 'Aún no hay sesiones. Crea la primera.'),
     h('footer', {},
-      !isInstalled && h('button', {
-        class: 'link', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'install-help',
-        onclick: (e: Event) => {
-          const help = document.getElementById('install-help')!;
-          help.hidden = !help.hidden;
-          (e.currentTarget as HTMLElement).setAttribute('aria-expanded', String(!help.hidden));
-        },
-      }, 'Instalar app'),
+      !isInstalled && h('button', { class: 'link', type: 'button', onclick: () => installSheet.showModal() }, 'Instalar app'),
       !isInstalled && h('span', { 'aria-hidden': 'true' }, '·'),
       h('a', { href: 'https://github.com/rhanuch/peak-pace-app', target: '_blank', rel: 'noopener' }, 'Código fuente'),
-      !isInstalled && h('div', { id: 'install-help', class: 'install', hidden: true },
-        h('p', {}, h('strong', {}, 'iPhone: '), 'abre esta página en Safari, toca Compartir y luego «Agregar a inicio».'),
-        h('p', {}, h('strong', {}, 'Android: '), 'en Chrome, abre el menú ⋮ y toca «Instalar app».'),
-        h('p', { class: 'muted' }, 'Así se abre a pantalla completa, funciona sin conexión y el navegador no borra tus datos por inactividad.'),
-      ),
     ),
   );
 }
@@ -206,7 +207,7 @@ async function sessionView(id: string) {
       s.photo && h('button', { class: 'photo-thumb', type: 'button', 'aria-label': 'Ver foto en grande', onclick: () => showPhoto(s.photo!) },
         h('img', { src: objectUrl(s.photo), alt: 'Foto de la sesión' })),
       h('div', { class: 'row' },
-        photoPicker(s.photo ? 'Otra foto' : '📷 Cámara', true),
+        photoPicker(s.photo ? 'Otra foto' : 'Cámara', true),
         photoPicker('Galería', false),
         s.photo && h('button', { class: 'danger', onclick: () => confirm('¿Quitar la foto?') && save({ photo: undefined }) }, 'Quitar'),
       ),
@@ -236,18 +237,16 @@ async function sessionView(id: string) {
 
 function blockView({ sessionExercise: se, exercise, sets }: db.Block) {
   const unit = se.weightUnit;
-  const last = sets.at(-1);
-  const focus = `[data-focus="${se.id}"]`;
   return h('section', { class: 'block' },
     h('div', { class: 'block-head' },
       h('h2', {}, h('a', { href: `#/exercises/${exercise.id}` }, exercise.name)),
-      h('select', {
-        'aria-label': `Unidad de ${exercise.name}`,
-        onchange: (e: Event) =>
-          act(() => db.updateSessionExercise({ ...se, weightUnit: (e.target as HTMLSelectElement).value as db.WeightUnit }))(),
-      }, ...(['kg', 'lb'] as const).map((u) => h('option', { value: u, selected: u === unit }, u))),
+      h('div', { class: 'seg', role: 'group', 'aria-label': `Unidad de ${exercise.name}` },
+        ...(['kg', 'lb'] as const).map((u) => h('button', {
+          type: 'button', 'aria-pressed': String(u === unit),
+          onclick: () => u !== unit && act(() => db.updateSessionExercise({ ...se, weightUnit: u }))(),
+        }, u))),
       h('button', {
-        class: 'icon danger', 'aria-label': `Quitar ${exercise.name} de la sesión`,
+        class: 'icon quiet', 'aria-label': `Quitar ${exercise.name} de la sesión`,
         onclick: act(async () => {
           if (sets.length && !confirm(`¿Quitar ${exercise.name} y sus ${plural(sets.length, 'serie', 'series')}?`)) return;
           await db.removeSessionExercise(se);
@@ -255,65 +254,69 @@ function blockView({ sessionExercise: se, exercise, sets }: db.Block) {
       }, '✕'),
     ),
     h('input', {
-      type: 'text', placeholder: 'Notas (RX, tiempo, con banda…)', 'aria-label': `Notas de ${exercise.name}`,
-      value: se.notes ?? '',
+      class: 'block-notes', type: 'text', placeholder: 'Notas del ejercicio (RX, tiempo, banda…)',
+      'aria-label': `Notas de ${exercise.name}`, value: se.notes ?? '',
       onchange: (e: Event) =>
         act(() => db.updateSessionExercise({ ...se, notes: (e.target as HTMLInputElement).value.trim() || undefined }))(),
     }),
-    sets.length > 0 && h('ol', { class: 'sets' }, ...sets.map((set, i) =>
-      set.id === editingSetId
-        ? h('li', {}, setForm({
-            title: `Editar serie ${i + 1}`, submitLabel: 'Guardar', unit, value: set,
+    h('div', { class: 'set-table' },
+      h('div', { class: 'set-row set-head', 'aria-hidden': 'true' },
+        h('span', {}, 'Serie'), h('span', {}, 'Reps'), h('span', {}, `Peso (${unit})`), h('span', {}, 'PB'), h('span', {})),
+      ...sets.map((set, i) => set.id === editingSetId
+        ? setRowForm({
+            n: i + 1, unit, value: set,
             onSubmit: async (v) => { await db.updateSet(set, v); editingSetId = undefined; },
             onCancel: () => { editingSetId = undefined; render(); },
-          }))
-        : h('li', { class: set.isPersonalBest ? 'pb' : '' },
-            h('span', { class: 'grow' }, setLabel(i), setText(set, unit), set.isPersonalBest && h('span', { class: 'badge' }, 'PB'),
-              set.notes && h('small', {}, set.notes)),
-            h('button', { class: 'icon', 'aria-label': 'Editar serie', onclick: () => { editingSetId = set.id; render(); } }, '✎'),
-            h('button', {
-              class: 'icon danger', 'aria-label': 'Borrar serie',
-              onclick: () => confirm('¿Borrar esta serie?') && act(() => db.deleteSet(set))(),
-            }, '✕'),
-          ))),
-    // La última serie va como sugerencia (en gris): enviar vacío la repite.
-    setForm({
-      title: sets.length ? `Siguiente serie (${sets.length + 1})` : 'Primera serie', submitLabel: 'Agregar serie', unit,
-      suggestion: last, onSubmit: (v) => db.addSet(se.id, v), focus, focusKey: se.id,
-    }),
+            onDelete: () => confirm(`¿Borrar la serie ${i + 1}?`) && act(async () => { await db.deleteSet(set); editingSetId = undefined; })(),
+          })
+        : setRowView(set, i + 1, unit)),
+      // Fila nueva: la última serie va como sugerencia en gris; ✓ con campos vacíos la repite.
+      setRowForm({ n: sets.length + 1, unit, suggestion: sets.at(-1), onSubmit: (v) => db.addSet(se.id, v), focusKey: se.id }),
+    ),
   );
 }
 
-interface SetFormOptions {
-  title: string;
-  submitLabel: string;
+const setRowView = (set: db.ExerciseSet, n: number, unit: db.WeightUnit) =>
+  h('div', { class: `set-row${set.isPersonalBest ? ' pb' : ''}` },
+    h('span', { class: 'set-n' }, String(n)),
+    h('span', {}, set.reps != null ? fmtNum(set.reps) : '—'),
+    h('span', {}, set.weight != null ? fmtNum(set.weight) : '—'),
+    h('span', {}, set.isPersonalBest && h('span', { class: 'badge' }, 'PB')),
+    h('button', {
+      class: 'icon quiet', type: 'button', 'aria-label': `Editar serie ${n}`,
+      onclick: () => { editingSetId = set.id; render(`[data-focus="edit-${set.id}"]`); },
+    }, '✎'),
+    set.notes && h('small', { class: 'set-note' }, set.notes),
+  );
+
+interface SetRowFormOptions {
+  n: number;
   unit: db.WeightUnit;
-  value?: db.SetInput; // valores reales (editar)
-  suggestion?: Partial<db.SetInput>; // se muestran en gris y se usan si el campo queda vacío (agregar)
+  value?: db.ExerciseSet; // editar: valores reales
+  suggestion?: Partial<db.SetInput>; // agregar: en gris, se usan si el campo queda vacío
   onSubmit: (v: db.SetInput) => Promise<unknown>;
   onCancel?: () => void;
-  focus?: string;
+  onDelete?: () => void;
   focusKey?: string;
 }
 
-let formSeq = 0;
-function setForm({ title, submitLabel, unit, value, suggestion, onSubmit, onCancel, focus, focusKey }: SetFormOptions) {
-  const n = ++formSeq;
+function setRowForm({ n, unit, value, suggestion, onSubmit, onCancel, onDelete, focusKey }: SetRowFormOptions) {
   const num = (v?: number) => (v != null ? fmtNum(v) : '');
+  const verb = value ? 'Guardar' : 'Agregar';
   const reps = h('input', {
-    id: `reps-${n}`, type: 'text', inputmode: 'numeric', 'data-focus': focusKey,
-    value: num(value?.reps), placeholder: num(suggestion?.reps),
+    type: 'text', inputmode: 'numeric', 'aria-label': `Reps serie ${n}`,
+    'data-focus': value ? `edit-${value.id}` : focusKey, value: num(value?.reps), placeholder: num(suggestion?.reps),
   });
   const weight = h('input', {
-    id: `weight-${n}`, type: 'text', inputmode: 'decimal',
+    type: 'text', inputmode: 'decimal', 'aria-label': `Peso serie ${n} (${unit})`,
     value: num(value?.weight), placeholder: num(suggestion?.weight),
   });
-  const pb = h('input', { id: `pb-${n}`, type: 'checkbox', checked: value?.isPersonalBest });
-  const notes = h('input', { id: `notes-${n}`, type: 'text', value: value?.notes ?? '', placeholder: 'Opcional' });
+  const pb = h('input', { type: 'checkbox', 'aria-label': `PB serie ${n}`, checked: value?.isPersonalBest });
+  const notes = h('input', { class: 'set-note', type: 'text', 'aria-label': `Nota serie ${n}`, placeholder: 'Nota (opcional)', value: value?.notes ?? '' });
   // ponytail: vacío = sugerencia; para registrar una serie sin peso después de una con peso, editarla.
   const read = (input: HTMLInputElement, field: string) => parseNum(input.value || input.placeholder, field);
   return h('form', {
-    class: 'set-form',
+    class: `set-row ${value ? 'editing' : 'adding'}`,
     onsubmit: (e: Event) => {
       e.preventDefault();
       act(() => onSubmit({
@@ -321,17 +324,18 @@ function setForm({ title, submitLabel, unit, value, suggestion, onSubmit, onCanc
         weight: read(weight, 'Peso'),
         isPersonalBest: pb.checked,
         notes: notes.value.trim() || undefined,
-      }), focus)();
+      }), focusKey && `[data-focus="${focusKey}"]`)();
     },
   },
-    h('p', { class: 'form-title' }, title),
-    h('label', { for: reps.id }, 'Reps', reps),
-    h('label', { for: weight.id }, `Peso (${unit})`, weight),
-    h('label', { for: pb.id, class: 'check' }, pb, 'PB'),
-    h('label', { for: notes.id, class: 'notes' }, 'Notas', notes),
-    h('div', { class: 'actions' },
-      h('button', { class: 'primary', type: 'submit' }, submitLabel),
-      onCancel && h('button', { type: 'button', onclick: onCancel }, 'Cancelar'),
+    h('span', { class: 'set-n' }, String(n)),
+    reps,
+    weight,
+    h('label', { class: 'pb-check' }, pb),
+    h('button', { class: 'icon primary', type: 'submit', 'aria-label': `${verb} serie ${n}` }, '✓'),
+    notes,
+    onCancel && h('div', { class: 'set-actions' },
+      onDelete && h('button', { type: 'button', class: 'link danger', onclick: onDelete }, 'Borrar serie'),
+      h('button', { type: 'button', class: 'link', onclick: onCancel }, 'Cancelar'),
     ),
   );
 }
@@ -407,9 +411,15 @@ async function historyView(id: string) {
       ? history.map(({ session, sessionExercise: se, sets }) => h('section', { class: 'block' },
           h('h2', {}, h('a', { href: `#/sessions/${session.id}` }, fmtDate(session.date))),
           se.notes && h('p', { class: 'muted' }, se.notes),
-          h('ol', { class: 'sets' }, ...sets.map((s, i) => h('li', { class: s.isPersonalBest ? 'pb' : '' },
-            h('span', { class: 'grow' }, setLabel(i), setText(s, se.weightUnit), s.isPersonalBest && h('span', { class: 'badge' }, 'PB'),
-              s.notes && h('small', {}, s.notes))))),
+          h('div', { class: 'set-table readonly' },
+            h('div', { class: 'set-row set-head', 'aria-hidden': 'true' },
+              h('span', {}, 'Serie'), h('span', {}, 'Reps'), h('span', {}, `Peso (${se.weightUnit})`), h('span', {}, 'PB')),
+            ...sets.map((s, i) => h('div', { class: `set-row${s.isPersonalBest ? ' pb' : ''}` },
+              h('span', { class: 'set-n' }, String(i + 1)),
+              h('span', {}, s.reps != null ? fmtNum(s.reps) : '—'),
+              h('span', {}, s.weight != null ? fmtNum(s.weight) : '—'),
+              h('span', {}, s.isPersonalBest && h('span', { class: 'badge' }, 'PB')),
+              s.notes && h('small', { class: 'set-note' }, s.notes)))),
         ))
       : [h('p', { class: 'empty' }, 'Sin series todavía.')]),
   );

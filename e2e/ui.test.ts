@@ -132,7 +132,7 @@ describe.each(Object.entries(VIEWS))('vista %s', (_, hash) => {
 test('el acento lima marca la acción principal y los PB', async () => {
   const accent = norm(rootBlock.match(/--accent:\s*(#[0-9a-f]+)/i)![1]);
   await open('#/exercises/e1');
-  const pb = await page.$eval('.sets li.pb', (e) => getComputedStyle(e).color);
+  const pb = await page.$eval('.set-row.pb', (e) => getComputedStyle(e).color);
   const card = await page.$eval('.pb-card', (e) => getComputedStyle(e).borderTopColor);
   await open('#/');
   const primary = await page.$eval('button.primary', (e) => getComputedStyle(e).backgroundColor);
