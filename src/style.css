@@ -127,16 +127,21 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
   display: grid; align-items: center; column-gap: 0.4rem;
   min-height: 48px; border-top: 1px solid var(--line);
 }
-.m1 > .set-row { grid-template-columns: 2.5rem minmax(0, 1fr) 2.75rem; }
-.m2 > .set-row { grid-template-columns: 2.5rem repeat(2, minmax(0, 1fr)) 2.75rem; }
-.m3 > .set-row { grid-template-columns: 2.5rem repeat(3, minmax(0, 1fr)) 2.75rem; }
+.m1 > .set-row { grid-template-columns: 2.5rem minmax(0, 1fr); }
+.m2 > .set-row { grid-template-columns: 2.5rem repeat(2, minmax(0, 1fr)); }
+.m3 > .set-row { grid-template-columns: 2.5rem repeat(3, minmax(0, 1fr)); }
+/* Serie guardada que se toca para editar: se ve como fila de tabla, no como botón. */
+button.set-row {
+  width: 100%; padding: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+  background: none; color: inherit; font: inherit; text-align: inherit;
+}
+button.set-row:active { background: var(--bg); }
 .set-head { min-height: 32px; border-top: 0; color: var(--muted); font-size: 0.8rem; }
 .set-row > span { text-align: center; min-width: 0; overflow-wrap: anywhere; }
 .set-n { color: var(--muted); text-align: center; }
 .set-row { font-variant-numeric: tabular-nums; }
 .set-row small.set-note { grid-column: 2 / -1; padding-bottom: 0.5rem; }
 .set-row input[type='text'] { text-align: center; padding: 0.5rem 0.25rem; background: var(--bg); }
-.set-row input.to-end { grid-column: span 2; } /* su columna + la del ✎ */
 .set-row input.set-note { grid-column: 2 / -1; min-width: 0; text-align: left; padding: 0.5rem 0.75rem; min-height: 40px; font-size: 0.95rem; }
 .set-row.adding, .set-row.editing { row-gap: 0.4rem; padding: 0.5rem 0; }
 .set-row.adding .set-n { color: var(--accent); }

@@ -19,7 +19,6 @@ let server: PreviewServer;
 let browser: Browser;
 let page: Page;
 let url: string;
-let promptAnswer = '';
 let lastAlert = '';
 let hyroxUrl = '';
 const errors: string[] = [];
@@ -30,7 +29,7 @@ beforeAll(async () => {
   browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
   page = await browser.newPage();
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
-  page.on('dialog', (d) => { lastAlert = d.message(); return d.type() === 'prompt' ? d.accept(promptAnswer) : d.accept(); });
+  page.on('dialog', (d) => { lastAlert = d.message(); return d.accept(); });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(url, { waitUntil: 'networkidle0' });
@@ -129,7 +128,7 @@ describe('sesión', () => {
   });
 
   test('editar una serie: guardar, cancelar y borrar', async () => {
-    const edit = async (n: number) => { await page.click(`.block button[aria-label="Editar serie ${n}"]`); await settle(); };
+    const edit = async (n: number) => { await page.click(`.block button[aria-label^="Editar serie ${n}:"]`); await settle(); };
     await edit(1);
     const reps = await page.$('.set-row.editing input[type=text]');
     await reps!.click({ count: 3 }); await reps!.type('15');
@@ -139,6 +138,11 @@ describe('sesión', () => {
     await edit(1);
     await clickText('.set-row.editing button', 'Cancelar');
     expect(await page.$('.set-row.editing')).toBeNull();
+
+    await page.focus('.block button[aria-label^="Editar serie 1:"]'); // también con teclado: la fila es un botón
+    await page.keyboard.press('Enter'); await settle();
+    expect(await page.$('.set-row.editing')).not.toBeNull();
+    await clickText('.set-row.editing button', 'Cancelar');
 
     await edit(1);
     await clickText('.set-row.editing button', 'Borrar serie');
@@ -184,12 +188,20 @@ describe('ejercicios', () => {
     expect(await page.$eval('.chart figcaption', (e) => e.textContent)).toBe('Peso máximo por sesión (kg)');
   });
 
-  test('renombrar y eliminar desde el catálogo', async () => {
+  test('renombrar y eliminar dentro del ejercicio (sin ✎ en la lista)', async () => {
     await page.goto(`${url}#/exercises`); await settle();
-    promptAnswer = 'Wall balls';
-    await page.click('button[aria-label="Renombrar Wall ball"]'); await settle();
-    expect(await page.$$eval('.rows a', (as) => as.map((a) => a.textContent))).toContain('Wall balls');
-    await page.click('button[aria-label="Eliminar Burpee"]'); await settle();
+    expect(await page.$('.rows button')).toBeNull();
+    await clickText('.rows a', 'Wall ball');
+    await page.click('#exercise-name', { count: 3 }); await page.type('#exercise-name', 'Wall balls');
+    await page.keyboard.press('Tab'); await settle();
+    expect(await page.$eval('h1', (e) => e.textContent)).toBe('Wall balls');
+    await page.click('#exercise-name', { count: 3 }); await page.keyboard.press('Backspace'); await page.keyboard.press('Tab'); await settle();
+    expect(await page.$eval('#exercise-name', (e) => (e as HTMLInputElement).value)).toBe('Wall balls'); // vacío no se guarda
+
+    await page.goto(`${url}#/exercises`); await settle();
+    await clickText('.rows a', 'Burpee');
+    await clickText('button', 'Eliminar ejercicio');
+    expect(new URL(page.url()).hash).toBe('#/exercises');
     expect(await page.$$eval('.rows a', (as) => as.map((a) => a.textContent))).toEqual(['Wall balls']);
   });
 });
@@ -207,7 +219,7 @@ describe('medidas y tiempos (Hyrox o cualquier entrenamiento)', () => {
     for (const m of ['Reps', 'Distancia', 'Tiempo']) await clickText('.block .chips button', m);
     expect(await page.$$eval('.block .chips button:disabled', (bs) => bs.map((b) => b.textContent))).toEqual(['Reps', 'Calorías']);
     await clickText('.block .seg button', 'km');
-    expect(await page.$$eval('.block .set-head span', (ss) => ss.map((s) => s.textContent))).toEqual(['Serie', 'Peso (kg)', 'Dist. (km)', 'Tiempo', '']);
+    expect(await page.$$eval('.block .set-head span', (ss) => ss.map((s) => s.textContent))).toEqual(['Serie', 'Peso (kg)', 'Dist. (km)', 'Tiempo']);
 
     const row = (await page.$('.block .set-row.adding'))!;
     const [w, d, t] = await row.$$('input[type=text]');
@@ -225,7 +237,7 @@ describe('medidas y tiempos (Hyrox o cualquier entrenamiento)', () => {
     await w3.type('152'); await d3.type('0,05'); await t3.type('1:45.3'); // décimas: no se leen como h:min:s
     await (await page.$('.block .set-row.adding button[type=submit]'))!.click(); await settle();
     expect(await setRows()).toEqual([['1 152 0,05 2:05', '2 152 0,05 2:05', '3 152 0,05 1:45,3']]);
-    await page.click('button[aria-label="Editar serie 3"]'); await settle();
+    await page.click('button[aria-label^="Editar serie 3:"]'); await settle();
     await clickText('.set-row.editing button', 'Borrar serie'); // la deja como estaba para los tests que siguen
     hyroxUrl = page.url();
   });
@@ -249,7 +261,7 @@ describe('medidas y tiempos (Hyrox o cualquier entrenamiento)', () => {
     await clickText('button', '+ Nueva sesión');
     await page.type('#add-exercise', 'sled'); await settle();
     await clickText('.suggest button', 'Sled push');
-    expect(await page.$$eval('.block .set-head span', (ss) => ss.map((s) => s.textContent))).toEqual(['Serie', 'Peso (kg)', 'Dist. (km)', 'Tiempo', '']);
+    expect(await page.$$eval('.block .set-head span', (ss) => ss.map((s) => s.textContent))).toEqual(['Serie', 'Peso (kg)', 'Dist. (km)', 'Tiempo']);
     expect(await page.$$eval('.block .seg [aria-pressed=true]', (bs) => bs.map((b) => b.textContent))).toEqual(['kg', 'km']);
     await clickText('button', 'Eliminar sesión');
     expect((await page.$$('.card')).length).toBe(3);

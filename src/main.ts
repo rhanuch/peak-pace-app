@@ -393,18 +393,19 @@ function blockView({ sessionExercise: se, exercise, sets }: db.Block) {
 
 const setHead = (se: db.SessionExercise) =>
   h('div', { class: 'set-row set-head', 'aria-hidden': 'true' },
-    h('span', {}, 'Serie'), ...se.measures.map((m) => h('span', {}, measureHead(m, se))), h('span', {}));
+    h('span', {}, 'Serie'), ...se.measures.map((m) => h('span', {}, measureHead(m, se))));
 
+/** Fila de una serie. En la sesión toda la fila es el botón para editarla (como en Hevy o Strong): sin columna de ✎. */
 const setRowView = (set: db.ExerciseSet, n: number, se: db.SessionExercise, editable: boolean) =>
-  h('div', { class: 'set-row' },
+  h(editable ? 'button' : 'div', {
+    class: 'set-row',
+    ...(editable && {
+      type: 'button', 'aria-label': `Editar serie ${n}: ${setText(set, se)}`,
+      onclick: () => { editingSetId = set.id; render(`[data-focus="edit-${set.id}"]`); },
+    }),
+  },
     h('span', { class: 'set-n' }, String(n)),
     ...se.measures.map((m) => h('span', {}, cellText(set, m))),
-    editable
-      ? h('button', {
-          class: 'icon quiet', type: 'button', 'aria-label': `Editar serie ${n}`,
-          onclick: () => { editingSetId = set.id; render(`[data-focus="edit-${set.id}"]`); },
-        }, '✎')
-      : h('span', {}),
     set.notes && h('small', { class: 'set-note' }, set.notes),
   );
 
@@ -428,7 +429,6 @@ function setRowForm({ n, se, value, repeat, onSubmit, onCancel, onDelete, focusK
       placeholder: m === 'time' ? 'm:ss' : undefined,
       'data-focus': i === 0 ? (value ? `edit-${value.id}` : focusKey) : undefined,
       value: v == null ? '' : m === 'time' ? fmtDuration(v) : fmtNum(v),
-      class: i === se.measures.length - 1 ? 'to-end' : undefined,
     })] as const;
   });
   const notes = h('input', { class: 'set-note', type: 'text', 'aria-label': `Nota serie ${n}`, placeholder: 'Nota', value: value?.notes ?? '' });
@@ -454,7 +454,7 @@ function setRowForm({ n, se, value, repeat, onSubmit, onCancel, onDelete, focusK
     },
   },
     h('span', { class: 'set-n' }, String(n)),
-    // Campos a todo el ancho (el último toma también la columna del ✎); nota debajo, alineada con ellos; acciones al final.
+    // Cada campo bajo su encabezado; la nota y las acciones debajo, con los mismos bordes que los campos.
     ...fields.map(([, f]) => f),
     notes,
     h('div', { class: 'set-actions' },
@@ -496,26 +496,8 @@ async function exercisesView() {
   return h('main', {},
     header('Ejercicios', '#/'),
     list.length
-      ? h('ul', { class: 'rows' }, ...list.map((e) => h('li', {},
-          h('a', { href: `#/exercises/${e.id}`, class: 'grow' }, e.name),
-          h('button', {
-            class: 'icon', 'aria-label': `Renombrar ${e.name}`,
-            onclick: act(async () => {
-              const name = prompt('Nuevo nombre', e.name);
-              if (name && name.trim() !== e.name) await db.renameExercise(e.id, name);
-            }),
-          }, '✎'),
-          h('button', {
-            class: 'icon danger', 'aria-label': `Eliminar ${e.name}`,
-            onclick: act(async () => {
-              const u = await db.exerciseUsage(e.id);
-              const msg = u.sessions
-                ? `«${e.name}» aparece en ${plural(u.sessions, 'sesión', 'sesiones')} con ${plural(u.sets, 'serie', 'series')}. Se borrará todo eso. ¿Continuar?`
-                : `¿Eliminar «${e.name}»?`;
-              if (confirm(msg)) await db.deleteExercise(e.id);
-            }),
-          }, '✕'),
-        )))
+      // Sin ✎ en la lista: como en las series, se edita donde se ve el dato (el nombre, dentro del ejercicio).
+      ? h('ul', { class: 'rows' }, ...list.map((e) => h('li', {}, h('a', { href: `#/exercises/${e.id}`, class: 'grow' }, e.name))))
       : h('p', { class: 'empty' }, 'Los ejercicios se crean al agregarlos a una sesión.'),
   );
 }
@@ -527,6 +509,16 @@ async function historyView(id: string) {
 
   return h('main', {},
     header(exercise.name, '#/exercises'),
+    // Como la fecha de la sesión: el nombre se edita en su campo y se guarda al salir de él.
+    h('label', { for: 'exercise-name' }, 'Nombre'),
+    h('input', {
+      id: 'exercise-name', type: 'text', value: exercise.name, required: true,
+      onchange: (e: Event) => {
+        const name = textOf(e);
+        if (!name) render(); // vacío: vuelve al nombre guardado
+        else if (name !== exercise.name) act(() => db.renameExercise(id, name))();
+      },
+    }),
     measureChart(history),
     ...(history.length
       ? history.map(({ session, sessionExercise: se, sets }) => h('section', { class: 'block' },
@@ -537,6 +529,18 @@ async function historyView(id: string) {
             setHead(se), ...sets.map((s, i) => setRowView(s, i + 1, se, false))),
         ))
       : [h('p', { class: 'empty' }, 'Sin series todavía.')]),
+    h('button', {
+      class: 'danger wide',
+      onclick: act(async () => {
+        const u = await db.exerciseUsage(id);
+        const msg = u.sessions
+          ? `«${exercise.name}» aparece en ${plural(u.sessions, 'sesión', 'sesiones')} con ${plural(u.sets, 'serie', 'series')}. Se borrará todo eso. ¿Continuar?`
+          : `¿Eliminar «${exercise.name}»?`;
+        if (!confirm(msg)) return;
+        await db.deleteExercise(id);
+        location.hash = '#/exercises';
+      }),
+    }, 'Eliminar ejercicio'),
   );
 }
 

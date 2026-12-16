@@ -76,7 +76,7 @@ async function open(hash: string) {
   await page.waitForSelector('main');
   if (hash.startsWith('#/sessions/')) {
     // fila en edición: sus acciones también deben caber (puede seguir abierta si se repite la misma URL)
-    if (!(await page.$('.set-row.editing'))) await page.click('button[aria-label="Editar serie 1"]');
+    if (!(await page.$('.set-row.editing'))) await page.click('button[aria-label^="Editar serie 1:"]');
     await page.waitForSelector('.set-row.editing');
     // secciones opcionales abiertas: los chips de medidas también deben respetar paleta y ancho
     for (const d of await page.$$('details.optional:not([open])')) await d.evaluate((e) => ((e as HTMLDetailsElement).open = true));
