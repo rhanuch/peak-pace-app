@@ -1,7 +1,16 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction, type StoreNames } from 'idb';
 
 export type WeightUnit = 'kg' | 'lb';
+export type DistanceUnit = 'm' | 'km' | 'mi';
 export type LocalDate = string; // "YYYY-MM-DD", día de calendario local, sin hora
+
+/** Qué se mide en cada serie de un ejercicio (columnas de su tabla), en este orden. */
+export const MEASURES = ['reps', 'weight', 'distance', 'time', 'calories'] as const;
+export type Measure = (typeof MEASURES)[number];
+export const DEFAULT_MEASURES: Measure[] = ['reps', 'weight'];
+export const MAX_MEASURES = 3; // para que la fila de la serie quepa a 320 px
+/** Campo de ExerciseSet donde se guarda cada medida. */
+export const MEASURE_FIELD = { reps: 'reps', weight: 'weight', distance: 'distance', time: 'durationSeconds', calories: 'calories' } as const;
 
 export interface Exercise {
   id: string;
@@ -15,6 +24,7 @@ export interface Session {
   date: LocalDate;
   notes?: string;
   photo?: Blob;
+  durationSeconds?: number; // tiempo total de la sesión, opcional
   createdAt: Date;
   updatedAt: Date;
 }
@@ -24,7 +34,10 @@ export interface SessionExercise {
   sessionId: string; // FK → Session.id
   exerciseId: string; // FK → Exercise.id
   position: number;
+  measures: Measure[]; // 1 a MAX_MEASURES, en el orden de MEASURES; por defecto las de la última vez
   weightUnit: WeightUnit;
+  distanceUnit: DistanceUnit;
+  durationSeconds?: number; // tiempo del ejercicio, opcional (incluye descansos: no es la suma de las series)
   notes?: string;
   createdAt: Date;
 }
@@ -35,6 +48,9 @@ export interface ExerciseSet {
   position: number;
   reps?: number;
   weight?: number; // en la weightUnit de su SessionExercise
+  distance?: number; // en la distanceUnit de su SessionExercise
+  durationSeconds?: number;
+  calories?: number;
   isPersonalBest: boolean;
   notes?: string;
   createdAt: Date;
@@ -53,16 +69,24 @@ export const STORES: StoreName[] = ['exercises', 'sessions', 'sessionExercises',
 
 let dbPromise: Promise<IDBPDatabase<PeakPaceDB>> | undefined;
 export const db = () =>
-  (dbPromise ??= openDB<PeakPaceDB>('peak-pace', 1, {
-    upgrade(d) {
+  (dbPromise ??= openDB<PeakPaceDB>('peak-pace', 2, {
+    async upgrade(d, oldVersion, _newVersion, tx) {
+      if (oldVersion < 1) createStores(d);
+      // v2: medidas y unidad de distancia por ejercicio en la sesión; lo de antes era reps + peso.
+      else if (oldVersion < 2)
+        for (let c = await tx.objectStore('sessionExercises').openCursor(); c; c = await c.continue())
+          await c.update({ ...c.value, measures: c.value.measures ?? [...DEFAULT_MEASURES], distanceUnit: c.value.distanceUnit ?? 'm' });
+    },
+  }));
+
+function createStores(d: IDBPDatabase<PeakPaceDB>) {
       d.createObjectStore('exercises', { keyPath: 'id' }).createIndex('normalizedName', 'normalizedName', { unique: true });
       d.createObjectStore('sessions', { keyPath: 'id' }).createIndex('date', 'date');
       const se = d.createObjectStore('sessionExercises', { keyPath: 'id' });
       se.createIndex('sessionId', 'sessionId');
       se.createIndex('exerciseId', 'exerciseId');
       d.createObjectStore('exerciseSets', { keyPath: 'id' }).createIndex('sessionExerciseId', 'sessionExerciseId');
-    },
-  }));
+}
 
 export const SAVED = 'peak-pace:saved';
 
@@ -129,7 +153,7 @@ export const createSession = () =>
   });
 
 /** Cambia solo los campos dados, sobre lo que está guardado (no sobre una copia vieja de la vista). */
-export const patchSession = (id: string, patch: Partial<Pick<Session, 'date' | 'notes' | 'photo'>>) =>
+export const patchSession = (id: string, patch: Partial<Pick<Session, 'date' | 'notes' | 'photo' | 'durationSeconds'>>) =>
   write(async (tx) => {
     const s = await must(tx.objectStore('sessions').get(id), 'La sesión');
     await tx.objectStore('sessions').put({ ...s, ...patch, updatedAt: new Date() });
@@ -232,7 +256,7 @@ export const addSessionExercise = (sessionId: string, exerciseId: string) =>
     await must(tx.objectStore('sessions').get(sessionId), 'La sesión');
     await must(tx.objectStore('exercises').get(exerciseId), 'El ejercicio');
     const store = tx.objectStore('sessionExercises');
-    // Unidad: la de la última vez que se hizo este ejercicio.
+    // Medidas y unidades: las de la última vez que se hizo este ejercicio.
     let last: { date: string; se: SessionExercise } | undefined;
     for (const se of await store.index('exerciseId').getAll(exerciseId)) {
       const date = (await tx.objectStore('sessions').get(se.sessionId))?.date ?? '';
@@ -243,7 +267,9 @@ export const addSessionExercise = (sessionId: string, exerciseId: string) =>
       sessionId,
       exerciseId,
       position: await store.index('sessionId').count(sessionId),
+      measures: last?.se.measures ?? [...DEFAULT_MEASURES],
       weightUnit: last?.se.weightUnit ?? 'kg',
+      distanceUnit: last?.se.distanceUnit ?? 'm',
       createdAt: new Date(),
     };
     await store.add(se);
@@ -251,8 +277,20 @@ export const addSessionExercise = (sessionId: string, exerciseId: string) =>
     return se;
   });
 
-export const patchSessionExercise = (id: string, patch: Partial<Pick<SessionExercise, 'weightUnit' | 'notes'>>) =>
+/** Ordena y valida: sin repetidas, de 1 a MAX_MEASURES. */
+export function normalizeMeasures(ms: readonly string[]): Measure[] {
+  const out = MEASURES.filter((m) => ms.includes(m));
+  if (out.length !== ms.length || !out.length || out.length > MAX_MEASURES)
+    throw new Error(`Elige entre 1 y ${MAX_MEASURES} medidas`);
+  return out;
+}
+
+export const patchSessionExercise = (
+  id: string,
+  patch: Partial<Pick<SessionExercise, 'measures' | 'weightUnit' | 'distanceUnit' | 'durationSeconds' | 'notes'>>,
+) =>
   write(async (tx) => {
+    if (patch.measures) patch = { ...patch, measures: normalizeMeasures(patch.measures) };
     const se = await must(tx.objectStore('sessionExercises').get(id), 'El ejercicio de la sesión');
     await tx.objectStore('sessionExercises').put({ ...se, ...patch });
     await touchSession(tx, se.sessionId);
@@ -266,7 +304,7 @@ export const removeSessionExercise = (se: SessionExercise) =>
 
 // ── Series ──────────────────────────────────────────────────────────────────
 
-export type SetInput = Pick<ExerciseSet, 'reps' | 'weight' | 'isPersonalBest' | 'notes'>;
+export type SetInput = Pick<ExerciseSet, 'reps' | 'weight' | 'distance' | 'durationSeconds' | 'calories' | 'isPersonalBest' | 'notes'>;
 
 export const addSet = (sessionExerciseId: string, input: SetInput) =>
   write(async (tx) => {

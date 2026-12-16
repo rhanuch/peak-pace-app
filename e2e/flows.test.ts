@@ -20,6 +20,8 @@ let browser: Browser;
 let page: Page;
 let url: string;
 let promptAnswer = '';
+let lastAlert = '';
+let hyroxUrl = '';
 const errors: string[] = [];
 
 beforeAll(async () => {
@@ -28,7 +30,7 @@ beforeAll(async () => {
   browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
   page = await browser.newPage();
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
-  page.on('dialog', (d) => (d.type() === 'prompt' ? d.accept(promptAnswer) : d.accept()));
+  page.on('dialog', (d) => { lastAlert = d.message(); return d.type() === 'prompt' ? d.accept(promptAnswer) : d.accept(); });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(url, { waitUntil: 'networkidle0' });
@@ -49,7 +51,7 @@ async function clickText(selector: string, label: string) {
 const toastText = () => page.$eval('.toast', (e) => (e.classList.contains('show') ? (e as HTMLElement).innerText : ''));
 const addDisabled = () => page.$eval('.block .set-row.adding button[type=submit]', (b) => (b as HTMLButtonElement).disabled);
 const isOpen = (selector: string) => page.$eval(selector, (d) => (d as HTMLDialogElement).open);
-/** Filas de series por ejercicio, como texto: «n reps peso [PB]». */
+/** Filas de series por ejercicio, como texto: «n [PB] medida1 medida2…». */
 const setRows = () =>
   page.$$eval('.block', (bs) => bs.map((b) =>
     [...b.querySelectorAll<HTMLElement>('.set-row:not(.set-head):not(.adding):not(.editing)')]
@@ -117,13 +119,13 @@ describe('sesión', () => {
     expect(await toastText()).toContain('Serie 1 agregada');
     expect(await addDisabled()).toBe(true); // la fila nueva queda vacía: tocar Agregar de nuevo no hace nada
 
-    await clickText('.block .set-row.adding button', 'Repetir 20 × 9 lb');
+    await clickText('.block .set-row.adding button', 'Repetir 20 reps · 9 lb');
     expect(await setRows()).toEqual([['1 20 9', '2 20 9']]);
     await clickText('.toast button', 'Deshacer');
     expect(await setRows()).toEqual([['1 20 9']]);
 
     await fillAddRow(0, '20', '9', true);
-    expect(await setRows()).toEqual([['1 20 9', '2 20 9 PB']]);
+    expect(await setRows()).toEqual([['1 20 9', '2 PB 20 9']]);
   });
 
   test('editar una serie: guardar, cancelar y borrar', async () => {
@@ -132,7 +134,7 @@ describe('sesión', () => {
     const reps = await page.$('.set-row.editing input[type=text]');
     await reps!.click({ count: 3 }); await reps!.type('15');
     await page.click('.set-row.editing button[type=submit]'); await settle();
-    expect(await setRows()).toEqual([['1 15 9', '2 20 9 PB']]);
+    expect(await setRows()).toEqual([['1 15 9', '2 PB 20 9']]);
 
     await edit(1);
     await clickText('.set-row.editing button', 'Cancelar');
@@ -140,12 +142,12 @@ describe('sesión', () => {
 
     await edit(1);
     await clickText('.set-row.editing button', 'Borrar serie');
-    expect(await setRows()).toEqual([['1 20 9 PB']]);
+    expect(await setRows()).toEqual([['1 PB 20 9']]);
     await clickText('.toast button', 'Deshacer');
-    expect(await setRows()).toEqual([['1 15 9', '2 20 9 PB']]);
+    expect(await setRows()).toEqual([['1 15 9', '2 PB 20 9']]);
     await edit(1);
     await clickText('.set-row.editing button', 'Borrar serie');
-    expect(await setRows()).toEqual([['1 20 9 PB']]);
+    expect(await setRows()).toEqual([['1 PB 20 9']]);
   });
 
   test('la siguiente sesión sugiere el ejercicio existente y su unidad', async () => {
@@ -180,6 +182,7 @@ describe('ejercicios', () => {
     await clickText('.rows a', 'Wall ball');
     expect(await page.$eval('.pb-card', (e) => (e as HTMLElement).innerText)).toContain('15 reps · 14 lb');
     expect(await page.$('.chart polyline')).not.toBeNull();
+    expect(await page.$eval('.chart figcaption', (e) => e.textContent)).toBe('Peso máximo por sesión (kg)');
   });
 
   test('renombrar y eliminar desde el catálogo', async () => {
@@ -192,7 +195,95 @@ describe('ejercicios', () => {
   });
 });
 
+describe('medidas y tiempos (Hyrox o cualquier entrenamiento)', () => {
+  const durations = () => page.$$eval('.duration input', (is) => is.filter((i) => i.checkVisibility()).map((i) => (i as HTMLInputElement).value));
+
+  test('elegir medidas (máximo 3), unidad de distancia y tiempo por serie', async () => {
+    await page.goto(url); await settle();
+    await clickText('button', '+ Nueva sesión');
+    await page.type('#add-exercise', 'Sled push'); await settle();
+    await clickText('.suggest button', 'Crear «Sled push»');
+    expect(await page.$$eval('.block details', (ds) => ds.map((d) => (d as HTMLDetailsElement).open))).toEqual([false, false]); // plegadas hasta que se tocan
+    await clickText('.block summary', 'Medidas: Reps · Peso');
+    for (const m of ['Reps', 'Distancia', 'Tiempo']) await clickText('.block .chips button', m);
+    expect(await page.$$eval('.block .chips button:disabled', (bs) => bs.map((b) => b.textContent))).toEqual(['Reps', 'Calorías']);
+    await clickText('.block .seg button', 'km');
+    expect(await page.$$eval('.block .set-head span', (ss) => ss.map((s) => s.textContent))).toEqual(['Serie', 'Peso (kg)', 'Dist. (km)', 'Tiempo', '']);
+
+    const row = (await page.$('.block .set-row.adding'))!;
+    const [w, d, t] = await row.$$('input[type=text]');
+    await w.type('152'); await d.type('0,05'); await t.type('abc');
+    await (await row.$('button[type=submit]'))!.click(); await settle();
+    expect(lastAlert).toContain('minutos:segundos'); // error que dice qué hacer, y no se agrega nada
+    expect(await setRows()).toEqual([[]]);
+    expect(await w.evaluate((i) => (i as HTMLInputElement).value)).toBe('152'); // lo escrito sigue ahí
+    await t.click({ count: 3 }); await t.type('205'); // como un cronómetro: 2:05
+    await (await row.$('button[type=submit]'))!.click(); await settle();
+    expect(await setRows()).toEqual([['1 152 0,05 2:05']]);
+    await clickText('.block .set-row.adding button', 'Repetir 152 kg · 0,05 km · 2:05');
+    expect(await setRows()).toEqual([['1 152 0,05 2:05', '2 152 0,05 2:05']]);
+    hyroxUrl = page.url();
+  });
+
+  test('tiempo del ejercicio y tiempo total son opcionales, en h/min/s, y quedan guardados', async () => {
+    expect(await durations()).toEqual([]); // plegados mientras no se usan
+    await clickText('.block summary', 'Tiempo del ejercicio');
+    const [, em, es] = await page.$$('.block .duration input');
+    await em.type('4'); await es.type('10');
+    await clickText('summary', 'Tiempo total');
+    const [th, tm, ts] = await page.$$('main > details .duration input');
+    await th.type('1'); await tm.type('18'); await ts.type('40');
+    await new Promise((r) => setTimeout(r, 1000)); // se guarda solo al hacer una pausa, sin salir del campo
+    await page.reload({ waitUntil: 'networkidle0' }); await settle();
+    expect(await durations()).toEqual(['1', '18', '40', '', '4', '10']); // con valor, se abren solos
+    expect(await text()).toContain('Dist. (km)');
+  });
+
+  test('la siguiente vez el ejercicio trae sus medidas y unidades', async () => {
+    await page.goto(url); await settle();
+    await clickText('button', '+ Nueva sesión');
+    await page.type('#add-exercise', 'sled'); await settle();
+    await clickText('.suggest button', 'Sled push');
+    expect(await page.$eval('.block summary', (e) => e.textContent)).toBe('Medidas: Peso · Distancia · Tiempo');
+    expect(await page.$$eval('.block .seg [aria-pressed=true]', (bs) => bs.map((b) => b.textContent))).toEqual(['kg', 'km']);
+    await clickText('button', 'Eliminar sesión');
+    expect((await page.$$('.card')).length).toBe(3);
+  });
+
+  test('una base de datos de la versión anterior se migra sin perder nada', async () => {
+    const ctx = await browser.createBrowserContext();
+    const old = await ctx.newPage();
+    old.on('pageerror', (e) => errors.push(e.message));
+    await old.goto(`${url}icons/icon.svg`); // mismo origen, sin correr la app
+    await old.evaluate(() => new Promise<void>((ok, fail) => {
+      const r = indexedDB.open('peak-pace', 1);
+      r.onupgradeneeded = () => {
+        const d = r.result, t = new Date();
+        d.createObjectStore('exercises', { keyPath: 'id' }).createIndex('normalizedName', 'normalizedName', { unique: true });
+        d.createObjectStore('sessions', { keyPath: 'id' }).createIndex('date', 'date');
+        const se = d.createObjectStore('sessionExercises', { keyPath: 'id' });
+        se.createIndex('sessionId', 'sessionId'); se.createIndex('exerciseId', 'exerciseId');
+        d.createObjectStore('exerciseSets', { keyPath: 'id' }).createIndex('sessionExerciseId', 'sessionExerciseId');
+        const tx = r.transaction!;
+        tx.objectStore('exercises').add({ id: 'e', name: 'Wall ball', normalizedName: 'wallball', createdAt: t });
+        tx.objectStore('sessions').add({ id: 's', date: '2026-11-01', createdAt: t, updatedAt: t });
+        tx.objectStore('sessionExercises').add({ id: 'x', sessionId: 's', exerciseId: 'e', position: 0, weightUnit: 'lb', createdAt: t });
+        tx.objectStore('exerciseSets').add({ id: 'w', sessionExerciseId: 'x', position: 0, reps: 20, weight: 9, isPersonalBest: false, createdAt: t });
+      };
+      r.onsuccess = () => { r.result.close(); ok(); };
+      r.onerror = () => fail(r.error);
+    }));
+    await old.goto(`${url}#/sessions/s`); await old.waitForSelector('.block');
+    const block = await old.$eval('.block', (e) => (e as HTMLElement).innerText);
+    expect(block).toContain('Medidas: Reps · Peso');
+    expect(block).toContain('Peso (lb)');
+    expect(await old.$eval('.block .set-row:not(.set-head)', (e) => (e as HTMLElement).innerText.replace(/[✎\s]+/g, ' ').trim())).toBe('1 20 9');
+    await ctx.close();
+  });
+});
+
 describe('respaldo y offline', () => {
+  const durations = () => page.$$eval('.duration input', (is) => is.filter((i) => i.checkVisibility()).map((i) => (i as HTMLInputElement).value));
   test('exportar, borrar todo e importar devuelve los datos', async () => {
     const cdp = await page.createCDPSession();
     const dir = join(tmp, 'descargas');
@@ -208,10 +299,14 @@ describe('respaldo y offline', () => {
     await (await page.$('input[type=file]'))!.uploadFile(join(dir, file));
     await new Promise((r) => setTimeout(r, 1000));
     await page.goto(url); await settle();
-    expect((await page.$$('.card')).length).toBe(2);
+    expect((await page.$$('.card')).length).toBe(3);
+    await page.goto(hyroxUrl); await settle();
+    expect(await durations()).toEqual(['1', '18', '40', '', '4', '10']);
+    expect(await setRows()).toEqual([['1 152 0,05 2:05', '2 152 0,05 2:05']]);
   });
 
   test('sin conexión la app sigue abriendo', async () => {
+    await page.goto(url); await settle();
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.setOfflineMode(true);
     await page.reload({ waitUntil: 'domcontentloaded' }); await settle();

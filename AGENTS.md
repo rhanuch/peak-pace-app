@@ -58,7 +58,9 @@ Nada se commitea sin haberlo usado como lo usaría una persona y comprobado que 
 
 ## Datos (`src/db.ts`)
 
-- **Modelo:** `Exercise` (catálogo) ← `SessionExercise` (ejercicio dentro de una sesión, con su `weightUnit`) → `Session`; y `ExerciseSet` (serie) cuelga de `SessionExercise`.
+- **Modelo:** `Exercise` (catálogo) ← `SessionExercise` (ejercicio dentro de una sesión) → `Session`; y `ExerciseSet` (serie) cuelga de `SessionExercise`.
+  - **Medidas:** cada `SessionExercise` elige de 1 a 3 (`measures`: reps, peso, distancia, tiempo, calorías), que son las columnas de su tabla; por defecto, las de la última vez. Sirve igual para Hyrox o para cualquier entrenamiento, sin modos aparte.
+  - **Tiempo en tres niveles, todos opcionales:** el total de la sesión y el del ejercicio (`durationSeconds`, que se escriben en h/min/s) y el de cada serie (la medida «tiempo»). Ninguno se calcula a partir de otro.
   - Usa los términos del dominio del usuario («sesión», «serie»), en inglés en el código.
   - No uses nombres que choquen con globales de JS (`Set`).
 - **Acceso:** las vistas nunca tocan IndexedDB directo; todo pasa por funciones de `db.ts`.
@@ -67,7 +69,7 @@ Nada se commitea sin haberlo usado como lo usaría una persona y comprobado que 
 - **Fechas:**
   - un instante (`createdAt`, `updatedAt`) es un `Date`;
   - un día de calendario es un `LocalDate` `"YYYY-MM-DD"` local. Nunca lo guardes como `Date` ni lo calcules con `toISOString()` (cambia de día según la zona horaria); para hoy usa `today()`.
-- **Unidad:** se guarda con el registro (`SessionExercise.weightUnit`), nunca solo como preferencia, para que el historial no cambie de significado.
+- **Unidad:** se guarda con el registro (`SessionExercise.weightUnit` y `distanceUnit`), nunca solo como preferencia, para que el historial no cambie de significado.
 - **Cambios de modelo:**
   - sube la versión de `openDB` con una migración en `upgrade`;
   - sube `schemaVersion` del respaldo y mantén `parseBackup` capaz de leer las versiones anteriores;

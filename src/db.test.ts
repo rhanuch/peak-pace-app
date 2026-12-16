@@ -6,7 +6,7 @@ const t = new Date('2026-12-15T12:00:00Z');
 const ex = (id: string, name: string): Exercise => ({ id, name, normalizedName: normalizeName(name), createdAt: t });
 const ses = (id: string): Session => ({ id, date: '2026-12-15', createdAt: t, updatedAt: t });
 const se = (id: string, sessionId: string, exerciseId: string): SessionExercise =>
-  ({ id, sessionId, exerciseId, position: 0, weightUnit: 'lb', createdAt: t });
+  ({ id, sessionId, exerciseId, position: 0, measures: ['reps', 'weight'], weightUnit: 'lb', distanceUnit: 'm', createdAt: t });
 const set = (id: string, sessionExerciseId: string): ExerciseSet =>
   ({ id, sessionExerciseId, position: 0, reps: 10, weight: 20, isPersonalBest: false, createdAt: t });
 
@@ -31,7 +31,7 @@ test('mergeData reasigna ejercicios por nombre, salta ids existentes y descarta 
 });
 
 test('parseBackup revive fechas y rechaza archivos ajenos o mal formados', async () => {
-  const good = { app: 'peak-pace', schemaVersion: 1, exportedAt: t.toISOString(),
+  const good = { app: 'peak-pace', schemaVersion: 2, exportedAt: t.toISOString(),
     exercises: [ex('R1', 'Wall ball')], sessions: [ses('S1')], sessionExercises: [se('A', 'S1', 'R1')], exerciseSets: [set('x', 'A')] };
   const d = await parseBackup(JSON.stringify(good));
   expect(d.sessions[0].createdAt).toEqual(t);
@@ -39,4 +39,20 @@ test('parseBackup revive fechas y rechaza archivos ajenos o mal formados', async
   await expect(parseBackup('{"app":"otra"}')).rejects.toThrow('Archivo inválido');
   await expect(parseBackup(JSON.stringify({ ...good, sessions: [{ ...ses('S1'), date: '15/12/2026' }] }))).rejects.toThrow('session.date');
   await expect(parseBackup(JSON.stringify({ ...good, sessionExercises: [{ ...se('A', 'S1', 'R1'), weightUnit: 'g' }] }))).rejects.toThrow('weightUnit');
+});
+
+test('parseBackup lee respaldos v1 (antes de las medidas) y valida las medidas de v2', async () => {
+  const { measures: _m, distanceUnit: _d, ...oldSe } = se('A', 'S1', 'R1');
+  const v1 = { app: 'peak-pace', schemaVersion: 1, exportedAt: t.toISOString(),
+    exercises: [ex('R1', 'Wall ball')], sessions: [ses('S1')], sessionExercises: [oldSe], exerciseSets: [set('x', 'A')] };
+  const d = await parseBackup(JSON.stringify(v1));
+  expect(d.sessionExercises[0]).toMatchObject({ measures: ['reps', 'weight'], weightUnit: 'lb', distanceUnit: 'm' });
+
+  const v2 = (x: object) => JSON.stringify({ ...v1, schemaVersion: 2, sessionExercises: [{ ...se('A', 'S1', 'R1'), ...x }] });
+  const sled = await parseBackup(v2({ measures: ['time', 'weight', 'distance'], distanceUnit: 'km', durationSeconds: 125 }));
+  expect(sled.sessionExercises[0]).toMatchObject({ measures: ['weight', 'distance', 'time'], distanceUnit: 'km', durationSeconds: 125 });
+  for (const measures of [[], ['reps', 'reps'], ['reps', 'weight', 'distance', 'time'], ['peso'], 'reps'])
+    await expect(parseBackup(v2({ measures }))).rejects.toThrow('measures');
+  await expect(parseBackup(v2({ distanceUnit: 'yd' }))).rejects.toThrow('distanceUnit');
+  await expect(parseBackup(v2({ durationSeconds: -1 }))).rejects.toThrow('durationSeconds');
 });

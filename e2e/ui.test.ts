@@ -41,11 +41,19 @@ afterAll(async () => {
 async function seed() {
   const t = '2026-12-01T12:00:00.000Z';
   const backup = {
-    app: 'peak-pace', schemaVersion: 1, exportedAt: t,
-    exercises: [{ id: 'e1', name: 'Wall ball', normalizedName: 'wallball', createdAt: t }],
-    sessions: ['2026-12-01', '2026-12-08'].map((date, i) => ({ id: `s${i}`, date, createdAt: t, updatedAt: t })),
-    sessionExercises: [0, 1].map((i) => ({ id: `x${i}`, sessionId: `s${i}`, exerciseId: 'e1', position: 0, weightUnit: 'kg', createdAt: t })),
-    exerciseSets: [0, 1].map((i) => ({ id: `w${i}`, sessionExerciseId: `x${i}`, position: 0, reps: 20, weight: 9 + i, isPersonalBest: i === 1, createdAt: t })),
+    app: 'peak-pace', schemaVersion: 2, exportedAt: t,
+    exercises: [{ id: 'e1', name: 'Wall ball', normalizedName: 'wallball', createdAt: t },
+      { id: 'e2', name: 'Sled push', normalizedName: 'sledpush', createdAt: t }],
+    sessions: ['2026-12-01', '2026-12-08'].map((date, i) => ({ id: `s${i}`, date, durationSeconds: i ? 4720 : undefined, createdAt: t, updatedAt: t })),
+    sessionExercises: [
+      ...[0, 1].map((i) => ({ id: `x${i}`, sessionId: `s${i}`, exerciseId: 'e1', position: 0, measures: ['reps', 'weight'], weightUnit: 'kg', distanceUnit: 'm', createdAt: t })),
+      // Hyrox: 3 medidas (el máximo), distancia en km y tiempo del ejercicio: lo más ancho que puede quedar una fila.
+      { id: 'x2', sessionId: 's1', exerciseId: 'e2', position: 1, measures: ['weight', 'distance', 'time'], weightUnit: 'lb', distanceUnit: 'km', durationSeconds: 250, createdAt: t },
+    ],
+    exerciseSets: [
+      ...[0, 1].map((i) => ({ id: `w${i}`, sessionExerciseId: `x${i}`, position: 0, reps: 20, weight: 9 + i, isPersonalBest: i === 1, createdAt: t })),
+      { id: 'w2', sessionExerciseId: 'x2', position: 0, weight: 335.5, distance: 0.05, durationSeconds: 3725, isPersonalBest: true, notes: 'Sin parar', createdAt: t },
+    ],
   };
   const file = join(mkdtempSync(join(tmpdir(), 'peak-pace-')), 'backup.json');
   writeFileSync(file, JSON.stringify(backup));
@@ -70,6 +78,8 @@ async function open(hash: string) {
     // fila en edición: sus acciones también deben caber (puede seguir abierta si se repite la misma URL)
     if (!(await page.$('.set-row.editing'))) await page.click('button[aria-label="Editar serie 1"]');
     await page.waitForSelector('.set-row.editing');
+    // secciones opcionales abiertas: los chips de medidas también deben respetar paleta y ancho
+    for (const d of await page.$$('details.optional:not([open])')) await d.evaluate((e) => ((e as HTMLDetailsElement).open = true));
     await page.type('#add-exercise', 'nuevo'); // muestra «Crear «nuevo»»
   }
 }
