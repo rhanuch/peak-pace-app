@@ -1,23 +1,33 @@
-/* Marca Peak Pace: negro verdoso + lima. Michroma ≈ Eurostile Extended del logotipo. */
+/*
+ * Marca Peak Pace (guía de identidad visual, en brand/ — local, no versionado):
+ * negro, blanco y lima (valores exactos en :root). Títulos: Eurostile Extended → Michroma (libre,
+ * la más parecida). Cuerpo: Inter. Superficies y bordes: grises neutros derivados del negro.
+ */
 @font-face {
   font-family: 'Michroma';
   src: url('/fonts/michroma-latin.woff2') format('woff2');
   font-display: swap;
 }
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/inter-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
 
 :root {
-  --bg: #0b0d09;
-  --surface: #181b14;
-  --line: #2e3327;
-  --text: #f2f5ea;
-  --muted: #a3ab95;
-  --accent: #d7f25a;
-  --accent-text: #11140d;
-  --photo-bg: #000;
-  --display: 'Michroma', system-ui, sans-serif;
+  --bg: #000000;
+  --surface: #141414;
+  --line: #2b2b2b;
+  --text: #ffffff;
+  --muted: #a6a6a6;
+  --accent: #d7f34f;
+  --accent-text: #000000;
   --danger: #f87171;
+  --display: 'Michroma', sans-serif;
+  --body: 'Inter', system-ui, sans-serif;
   color-scheme: dark;
-  font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font: 16px/1.4 var(--body);
   background: var(--bg);
   color: var(--text);
 }
@@ -38,7 +48,10 @@ h1 {
   font-size: clamp(0.85rem, 4.2vw, 1.15rem); flex: 1; min-width: 0; text-transform: uppercase;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.brand { color: var(--accent); }
+.brand { /* logotipo oficial; el texto queda para lectores de pantalla */
+  height: 1.3rem; color: transparent;
+  background: url('/icons/logotipo.svg') left center / contain no-repeat;
+}
 h2 { font-size: 0.95rem; flex: 1; }
 small, .muted { color: var(--muted); }
 small { display: block; }
@@ -90,8 +103,8 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .photo-thumb { padding: 0; border: none; background: none; width: 100%; }
 .photo-thumb img { width: 100%; max-height: 40vh; object-fit: cover; border-radius: 12px; display: block; }
 .photo { display: flex; flex-direction: column; gap: 0.5rem; }
-.photo-dialog { padding: 0; border: none; background: var(--photo-bg); max-width: 100vw; max-height: 100vh; width: 100vw; height: 100vh; }
-.photo-dialog::backdrop { background: var(--photo-bg); }
+.photo-dialog { padding: 0; border: none; background: var(--bg); max-width: 100vw; max-height: 100vh; width: 100vw; height: 100vh; }
+.photo-dialog::backdrop { background: var(--bg); }
 .photo-dialog img { width: 100%; height: 100%; object-fit: contain; touch-action: pinch-zoom; }
 .photo-dialog .close { position: fixed; top: max(0.5rem, env(safe-area-inset-top)); right: 0.5rem; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }

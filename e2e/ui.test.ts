@@ -94,7 +94,7 @@ const audit = () =>
     return {
       colors,
       fonts,
-      michromaLoaded: [...document.fonts].some((f) => f.family.replace(/["']/g, '') === 'Michroma' && f.status === 'loaded'),
+      loadedFonts: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '')),
     };
   });
 
@@ -112,12 +112,12 @@ describe('marca en el código', () => {
 });
 
 describe.each(Object.entries(VIEWS))('vista %s', (_, hash) => {
-  test('solo usa colores de la paleta y las dos familias tipográficas', async () => {
+  test('solo usa colores de la paleta y las dos familias tipográficas (Michroma, Inter)', async () => {
     await open(hash);
-    const { colors, fonts, michromaLoaded } = await audit();
-    expect(michromaLoaded, 'Michroma debe cargarse desde dist/').toBe(true);
+    const { colors, fonts, loadedFonts } = await audit();
+    expect(loadedFonts, 'las fuentes deben cargarse desde dist/').toEqual(expect.arrayContaining(['Michroma', 'Inter']));
     expect(colors.filter((c) => !TOKENS.has(c.split(' ← ')[0]))).toEqual([]);
-    expect(fonts.filter((f) => f.family !== 'Michroma' && f.family !== 'system-ui')).toEqual([]);
+    expect(fonts.filter((f) => f.family !== 'Michroma' && f.family !== 'Inter')).toEqual([]);
   });
 
   test('títulos, PB y cifras destacadas van en Michroma', async () => {
