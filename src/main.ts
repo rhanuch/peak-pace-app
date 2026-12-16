@@ -334,8 +334,12 @@ function blockView({ sessionExercise: se, exercise, sets }: db.Block) {
   const has = (m: db.Measure) => se.measures.includes(m);
   const full = se.measures.length >= db.MAX_MEASURES;
   return h('section', { class: 'block' },
-    h('div', { class: 'block-head' },
+    // Con dos selectores de unidad no caben junto al título: bajan a su propia línea y el ✕ se queda arriba.
+    h('div', { class: `block-head${has('weight') && has('distance') ? ' wide-units' : ''}` },
       h('h2', {}, h('a', { href: `#/exercises/${exercise.id}` }, exercise.name)),
+      h('div', { class: 'units' },
+        has('weight') && seg(`Unidad de peso de ${exercise.name}`, ['kg', 'lb'] as const, se.weightUnit, (weightUnit) => patch({ weightUnit })),
+        has('distance') && seg(`Unidad de distancia de ${exercise.name}`, ['m', 'km', 'mi'] as const, se.distanceUnit, (distanceUnit) => patch({ distanceUnit }))),
       h('button', {
         class: 'icon quiet', 'aria-label': `Quitar ${exercise.name} de la sesión`,
         onclick: act(async () => {
@@ -344,16 +348,13 @@ function blockView({ sessionExercise: se, exercise, sets }: db.Block) {
         }),
       }, '✕'),
     ),
-    (has('weight') || has('distance')) && h('div', { class: 'row' },
-      has('weight') && seg(`Unidad de peso de ${exercise.name}`, ['kg', 'lb'] as const, se.weightUnit, (weightUnit) => patch({ weightUnit })),
-      has('distance') && seg(`Unidad de distancia de ${exercise.name}`, ['m', 'km', 'mi'] as const, se.distanceUnit, (distanceUnit) => patch({ distanceUnit }))),
     h('input', {
       class: 'block-notes', type: 'text', placeholder: 'Notas del ejercicio (RX, banda…)',
       'aria-label': `Notas de ${exercise.name}`, value: se.notes ?? '',
       ...autosave((e) => patch({ notes: textOf(e) })),
     }),
     h('div', { class: 'block-options' },
-      optional(`measures-${se.id}`, `Medidas: ${se.measures.map((m) => MEASURE_NAME[m]).join(' · ')}`, false,
+      optional(`measures-${se.id}`, 'Medidas', false,
         h('div', { class: 'chips', role: 'group', 'aria-label': `Medidas de ${exercise.name} (hasta ${db.MAX_MEASURES})` },
           ...db.MEASURES.map((m) => h('button', {
             type: 'button', 'aria-pressed': String(has(m)),
@@ -361,7 +362,7 @@ function blockView({ sessionExercise: se, exercise, sets }: db.Block) {
             disabled: has(m) ? se.measures.length === 1 : full,
             onclick: act(() => patch({ measures: has(m) ? se.measures.filter((x) => x !== m) : [...se.measures, m] })),
           }, MEASURE_NAME[m])))),
-      optional(`time-${se.id}`, 'Tiempo del ejercicio', se.durationSeconds != null,
+      optional(`time-${se.id}`, 'Tiempo', se.durationSeconds != null,
         durationField(`Tiempo de ${exercise.name}`, se.durationSeconds, (durationSeconds) => patch({ durationSeconds }))),
     ),
     h('div', { class: `set-table m${se.measures.length}` },
@@ -424,8 +425,13 @@ function setRowForm({ n, se, value, repeat, onSubmit, onCancel, onDelete, focusK
       value: v == null ? '' : m === 'time' ? fmtDuration(v) : fmtNum(v),
     })] as const;
   });
-  const pb = h('input', { type: 'checkbox', 'aria-label': `PB serie ${n}`, checked: value?.isPersonalBest });
-  const notes = h('input', { class: 'set-note', type: 'text', 'aria-label': `Nota serie ${n}`, placeholder: 'Nota (opcional)', value: value?.notes ?? '' });
+  // PB como botón con la forma de la insignia, en la columna de la derecha (donde las filas guardadas tienen ✎).
+  let isPb = value?.isPersonalBest ?? false;
+  const pb = h('button', {
+    type: 'button', class: 'pb-toggle', 'aria-label': `PB serie ${n}`, 'aria-pressed': String(isPb),
+    onclick: () => { isPb = !isPb; pb.setAttribute('aria-pressed', String(isPb)); },
+  }, 'PB');
+  const notes = h('input', { class: 'set-note', type: 'text', 'aria-label': `Nota serie ${n}`, placeholder: 'Nota', value: value?.notes ?? '' });
   const submit = h('button', { class: 'primary', type: 'submit', 'aria-label': `${value ? 'Guardar' : 'Agregar'} serie ${n}` },
     value ? 'Guardar' : 'Agregar');
   // Agregar se activa recién cuando hay algo escrito: nada se agrega por tocar un botón sin querer.
@@ -440,7 +446,7 @@ function setRowForm({ n, se, value, repeat, onSubmit, onCancel, onDelete, focusK
     onsubmit: (e: Event) => {
       e.preventDefault();
       act(() => {
-        const input: db.SetInput = { isPersonalBest: pb.checked, notes: notes.value.trim() || undefined };
+        const input: db.SetInput = { isPersonalBest: isPb, notes: notes.value.trim() || undefined };
         for (const [m, f] of fields)
           (input as Record<string, unknown>)[db.MEASURE_FIELD[m]] = m === 'time' ? parseDuration(f.value, 'Tiempo') : parseNum(f.value, MEASURE_NAME[m]);
         return onSubmit({ ...value, ...input });
@@ -449,19 +455,16 @@ function setRowForm({ n, se, value, repeat, onSubmit, onCancel, onDelete, focusK
   },
     h('span', { class: 'set-n' }, String(n)),
     ...fields.map(([, f]) => f),
-    h('span', {}),
-    h('div', { class: 'set-extra' }, h('label', { class: 'pb-check' }, pb, 'PB'), notes),
-    h('div', { class: 'set-actions' },
+    pb,
+    h('div', { class: 'set-extra' }, notes, submit),
+    (repeat || onCancel) && h('div', { class: 'set-actions' },
       repeat
         ? h('button', {
             type: 'button', class: 'link',
             onclick: act(() => onSubmit({ ...only(repeat), isPersonalBest: false }), focus),
           }, `Repetir ${setText(repeat, se)}`)
-        : onDelete ? h('button', { type: 'button', class: 'link danger', onclick: onDelete }, 'Borrar serie') : h('span', {}),
-      h('span', { class: 'row' },
-        onCancel && h('button', { type: 'button', class: 'link', onclick: onCancel }, 'Cancelar'),
-        submit,
-      ),
+        : onDelete && h('button', { type: 'button', class: 'link danger', onclick: onDelete }, 'Borrar serie'),
+      onCancel && h('button', { type: 'button', class: 'link', onclick: onCancel }, 'Cancelar'),
     ),
   );
 }

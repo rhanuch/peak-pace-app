@@ -61,7 +61,7 @@ async function fillAddRow(block: number, reps: string, weight: string, pb = fals
   const [r, w] = await row.$$('input[type=text]');
   await r.type(reps);
   await w.type(weight);
-  if (pb) await (await row.$('input[type=checkbox]'))!.click();
+  if (pb) await (await row.$('button.pb-toggle'))!.click();
   await (await row.$('button[type=submit]'))!.click();
   await settle();
 }
@@ -204,7 +204,7 @@ describe('medidas y tiempos (Hyrox o cualquier entrenamiento)', () => {
     await page.type('#add-exercise', 'Sled push'); await settle();
     await clickText('.suggest button', 'Crear «Sled push»');
     expect(await page.$$eval('.block details', (ds) => ds.map((d) => (d as HTMLDetailsElement).open))).toEqual([false, false]); // plegadas hasta que se tocan
-    await clickText('.block summary', 'Medidas: Reps · Peso');
+    await clickText('.block summary', 'Medidas');
     for (const m of ['Reps', 'Distancia', 'Tiempo']) await clickText('.block .chips button', m);
     expect(await page.$$eval('.block .chips button:disabled', (bs) => bs.map((b) => b.textContent))).toEqual(['Reps', 'Calorías']);
     await clickText('.block .seg button', 'km');
@@ -227,7 +227,7 @@ describe('medidas y tiempos (Hyrox o cualquier entrenamiento)', () => {
 
   test('tiempo del ejercicio y tiempo total son opcionales, en h/min/s, y quedan guardados', async () => {
     expect(await durations()).toEqual([]); // plegados mientras no se usan
-    await clickText('.block summary', 'Tiempo del ejercicio');
+    await clickText('.block summary', 'Tiempo');
     const [, em, es] = await page.$$('.block .duration input');
     await em.type('4'); await es.type('10');
     await clickText('summary', 'Tiempo total');
@@ -244,7 +244,7 @@ describe('medidas y tiempos (Hyrox o cualquier entrenamiento)', () => {
     await clickText('button', '+ Nueva sesión');
     await page.type('#add-exercise', 'sled'); await settle();
     await clickText('.suggest button', 'Sled push');
-    expect(await page.$eval('.block summary', (e) => e.textContent)).toBe('Medidas: Peso · Distancia · Tiempo');
+    expect(await page.$$eval('.block .set-head span', (ss) => ss.map((s) => s.textContent))).toEqual(['Serie', 'Peso (kg)', 'Dist. (km)', 'Tiempo', '']);
     expect(await page.$$eval('.block .seg [aria-pressed=true]', (bs) => bs.map((b) => b.textContent))).toEqual(['kg', 'km']);
     await clickText('button', 'Eliminar sesión');
     expect((await page.$$('.card')).length).toBe(3);
@@ -275,7 +275,7 @@ describe('medidas y tiempos (Hyrox o cualquier entrenamiento)', () => {
     }));
     await old.goto(`${url}#/sessions/s`); await old.waitForSelector('.block');
     const block = await old.$eval('.block', (e) => (e as HTMLElement).innerText);
-    expect(block).toContain('Medidas: Reps · Peso');
+    expect(block).toContain('Reps');
     expect(block).toContain('Peso (lb)');
     expect(await old.$eval('.block .set-row:not(.set-head)', (e) => (e as HTMLElement).innerText.replace(/[✎\s]+/g, ' ').trim())).toBe('1 20 9');
     await ctx.close();
