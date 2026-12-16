@@ -45,6 +45,48 @@ Valen para cualquier agente que toque este repo (Claude incluido). La UI va en e
 - **Revisión visual:** después de un cambio de UI, saca capturas a 320 y 390 px (con puppeteer-core y Chrome, scripts en el scratchpad) y míralas antes de publicar.
 - **CI:** corre unitarios, build, `test:e2e` y el límite de JS menor a 50 KB gzip, y despliega en cada push a `main`. No se publica con el CI en rojo.
 
+## Datos (`src/db.ts`)
+
+- **Modelo:** `Exercise` (catálogo) ← `SessionExercise` (ejercicio dentro de una sesión, con su `weightUnit`) → `Session`; y `ExerciseSet` (serie) cuelga de `SessionExercise`.
+  - Usa los términos del dominio del usuario («sesión», «serie»), en inglés en el código.
+  - No uses nombres que choquen con globales de JS (`Set`).
+- **Acceso:** las vistas nunca tocan IndexedDB directo; todo pasa por funciones de `db.ts`.
+  - IndexedDB no tiene FK: `db.ts` verifica que el padre exista al insertar y borra en cascada.
+  - Cada escritura que toca varios registros va en una sola transacción (`write()`).
+- **Fechas:**
+  - un instante (`createdAt`, `updatedAt`) es un `Date`;
+  - un día de calendario es un `LocalDate` `"YYYY-MM-DD"` local. Nunca lo guardes como `Date` ni lo calcules con `toISOString()` (cambia de día según la zona horaria); para hoy usa `today()`.
+- **Unidad:** se guarda con el registro (`SessionExercise.weightUnit`), nunca solo como preferencia, para que el historial no cambie de significado.
+- **Cambios de modelo:**
+  - sube la versión de `openDB` con una migración en `upgrade`;
+  - sube `schemaVersion` del respaldo y mantén `parseBackup` capaz de leer las versiones anteriores;
+  - nada de borrar datos del usuario.
+- **Import:** el archivo de respaldo es entrada no confiable. Se valida todo en `parseBackup` antes de escribir, se descartan los huérfanos y se informa cuántos fueron.
+
+## Local, privada y offline
+
+- **Sin red para datos:** ni backend, ni cuentas, ni analytics, ni librerías con tracking, ni CDNs en runtime. Las fuentes y los íconos se sirven desde `public/`.
+- **Service worker:** `src/sw.js`, con el precache generado por el plugin de `vite.config.ts`. El HTML se pide primero a la red; lo demás sale del caché, con hash o `?v=` en la URL.
+- **Archivos de `public/`:** referéncialos solo desde `index.html` o `src/style.css`, así el plugin les agrega `?v=` y entran al precache. Una URL armada en runtime desde TS no se versiona y falla offline.
+- **Verificación:** después de tocar el SW o el build, prueba sin conexión, con DevTools en Offline y recargando.
+
+## Formato y texto
+
+- **Números y fechas:** se muestran con `fmtNum` / `fmtDate` (locale `es`, coma decimal), y los campos numéricos aceptan coma (`parseNum`).
+- **Mensajes:** los errores para el usuario van en español y dicen qué hacer, no el error técnico.
+
+## Rendimiento
+
+- **Presupuesto:** JS menor a 50 KB gzip, que el CI verifica, y Lighthouse Performance y Accesibilidad de 90 o más.
+- **Fotos:** se comprimen antes de guardar (`compressPhoto`) y en las listas se cargan de forma diferida; cada `URL.createObjectURL` se libera (`onLeave`).
+
+## Forma de trabajar
+
+- **Código mínimo:** el más simple que funcione. Primero la plataforma nativa (`<dialog>`, `<input type="date">`, CSS); sin abstracciones ni dependencias no pedidas. Las simplificaciones deliberadas se marcan con `// ponytail:`.
+- **Decisiones:** las de modelo de datos o de UX visibles se proponen antes. Si el usuario hace una pregunta, se responde con una propuesta, sin implementar.
+- **Commits y deploy:** commits chicos y descriptivos. El deploy es automático en cada push a `main`, así que solo se hace push con los tests en verde.
+- **README:** mínimo, solo lo necesario.
+
 ## Entorno
 
 Node 24 (`.nvmrc`). La app es 100% local (IndexedDB), sin backend, y no agrega dependencias de runtime sin justificarlo.
