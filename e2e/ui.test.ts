@@ -37,7 +37,7 @@ afterAll(async () => {
   await server?.close();
 });
 
-/** Carga datos de ejemplo por la UI de importación, para que se dibujen todas las piezas (PB, gráfico, tarjetas). */
+/** Carga datos de ejemplo por la UI de importación, para que se dibujen todas las piezas (gráfico, tarjetas). */
 async function seed() {
   const t = '2026-12-01T12:00:00.000Z';
   const backup = {
@@ -135,24 +135,25 @@ describe.each(Object.entries(VIEWS))('vista %s', (_, hash) => {
     expect(fonts.filter((f) => f.family !== 'Michroma' && f.family !== 'Inter')).toEqual([]);
   });
 
-  test('títulos, PB y cifras destacadas van en Michroma', async () => {
+  test('los títulos van en Michroma', async () => {
     await open(hash);
-    const display = await page.$$eval('h1, h2, .badge, .pb-card strong', (els) =>
+    const display = await page.$$eval('h1, h2', (els) =>
       els.map((e) => getComputedStyle(e).fontFamily.split(',')[0].replace(/["']/g, '').trim()));
     expect(display.length).toBeGreaterThan(0);
     expect(new Set(display)).toEqual(new Set(['Michroma']));
   });
 });
 
-test('el acento lima marca la acción principal y los PB', async () => {
+test('el acento lima marca la acción principal y el estado activo', async () => {
   const accent = norm(rootBlock.match(/--accent:\s*(#[0-9a-f]+)/i)![1]);
+  await open('#/sessions/s1');
+  const active = await page.$eval('.seg [aria-pressed=true]', (e) => getComputedStyle(e).backgroundColor);
   await open('#/exercises/e1');
-  const pb = await page.$eval('.set-row.pb', (e) => getComputedStyle(e).color);
-  const card = await page.$eval('.pb-card', (e) => getComputedStyle(e).borderTopColor);
+  const chart = await page.$eval('.chart polyline', (e) => getComputedStyle(e).stroke);
   await open('#/');
   const primary = await page.$eval('button.primary', (e) => getComputedStyle(e).backgroundColor);
   const toHex = (rgb: string) => '#' + rgb.match(/\d+/g)!.slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('');
-  expect([pb, card, primary].map(toHex)).toEqual([accent, accent, accent]);
+  expect([active, chart, primary].map(toHex)).toEqual([accent, accent, accent]);
 });
 
 describe.each([320, 390, 768])('ancho %ipx', (width) => {

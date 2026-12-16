@@ -6,12 +6,12 @@ Valen para cualquier agente que toque este repo (Claude incluido). La UI va en e
 
 - **Tokens:** los colores y las familias tipográficas viven solo en `:root` de `src/style.css` (`--bg`, `--surface`, `--line`, `--text`, `--muted`, `--accent`, `--accent-text`, `--danger`, `--display`, `--body`). En el resto del CSS se usa `var(--…)`. No escribas colores literales (hex, `rgb()`, nombres) fuera de `:root`, ni estilos inline desde TS: un test lo prohíbe.
 - **Marca:** sigue la guía de identidad. Los archivos fuente están en `brand/`, que es local y está en `.gitignore`; nunca lo subas.
-  - **Colores:** negro, blanco y lima `#D7F34F`, que es el único acento y se reserva para la acción principal, los PB y el estado activo. Las superficies y bordes son grises neutros.
-  - **Tipografía:** `--display` (Michroma, en lugar de Eurostile Extended) va en `h1`, `h2`, `.badge` y las cifras destacadas; todo lo demás va en `--body` (Inter).
+  - **Colores:** negro, blanco y lima `#D7F34F`, que es el único acento y se reserva para la acción principal, el estado activo y los datos destacados (el gráfico). Las superficies y bordes son grises neutros.
+  - **Tipografía:** `--display` (Michroma, en lugar de Eurostile Extended) va en `h1`, `h2` y las cifras destacadas; todo lo demás va en `--body` (Inter).
   - **Logo:** el isotipo y el logotipo salen de `public/icons/`; no los redibujes.
 - **Componentes que ya existen:** reúsalos antes de crear uno nuevo. Están en `src/main.ts` y `src/style.css`:
   - en TS: `h()` (DOM), `act()` (acción con manejo de error y re-render), `header()`;
-  - en CSS: `.block` (tarjeta), `.set-table`/`.set-row` (tabla de series), `.seg` (selector kg/lb), `.badge`, `.primary`, `.icon`, `.link`, `.sheet` (hoja inferior con `<dialog>`), `.empty`.
+  - en CSS: `.block` (tarjeta), `.set-table`/`.set-row` (tabla de series), `.seg` (selector kg/lb), `.primary`, `.icon`, `.link`, `.sheet` (hoja inferior con `<dialog>`), `.empty`.
   Si un patrón nuevo se repite, conviértelo en clase o helper en lugar de copiarlo.
 
 ## Adaptativo (mobile-first)
@@ -48,7 +48,7 @@ Nada se commitea sin haberlo usado como lo usaría una persona y comprobado que 
 - `npm run build && npm run test:e2e`: corre sobre la app construida en Chrome (`CHROME_PATH` si no está en la ruta estándar).
   - `e2e/flows.test.ts`: recorre la app con clics, teclado y diálogos reales (instalar, sesión, foto, series, edición, catálogo, respaldo, offline) y falla con errores en consola.
   - `e2e/ui.test.ts` revisa:
-    - que solo se usen colores de los tokens y solo Michroma o Inter, que ambas fuentes carguen y que el acento marque el botón principal y los PB;
+    - que solo se usen colores de los tokens y solo Michroma o Inter, que ambas fuentes carguen y que el acento marque el botón principal, el estado activo y el gráfico;
     - que ninguna vista se salga de la pantalla a 320, 390 y 768 px.
 - **Vista nueva:** agrégala a `VIEWS` en `e2e/ui.test.ts`, con datos de ejemplo en `seed()` si los necesita.
 - **Elemento clave de la marca nuevo:** agrega una aserción, como la del acento.

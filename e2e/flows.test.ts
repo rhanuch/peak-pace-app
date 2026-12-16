@@ -51,17 +51,17 @@ async function clickText(selector: string, label: string) {
 const toastText = () => page.$eval('.toast', (e) => (e.classList.contains('show') ? (e as HTMLElement).innerText : ''));
 const addDisabled = () => page.$eval('.block .set-row.adding button[type=submit]', (b) => (b as HTMLButtonElement).disabled);
 const isOpen = (selector: string) => page.$eval(selector, (d) => (d as HTMLDialogElement).open);
-/** Filas de series por ejercicio, como texto: «n [PB] medida1 medida2…». */
+/** Filas de series por ejercicio, como texto: «n medida1 medida2…». */
 const setRows = () =>
   page.$$eval('.block', (bs) => bs.map((b) =>
     [...b.querySelectorAll<HTMLElement>('.set-row:not(.set-head):not(.adding):not(.editing)')]
       .map((r) => r.innerText.replace('✎', '').replace(/\s+/g, ' ').trim())));
-async function fillAddRow(block: number, reps: string, weight: string, pb = false) {
+async function fillAddRow(block: number, reps: string, weight: string) {
   const row = (await page.$$('.block .set-row.adding'))[block];
   const [r, w] = await row.$$('input[type=text]');
   await r.type(reps);
   await w.type(weight);
-  if (pb) await (await row.$('button.pb-toggle'))!.click();
+  expect(await row.$('.pb-toggle, input[type=checkbox]')).toBeNull(); // el PB no se marca a mano
   await (await row.$('button[type=submit]'))!.click();
   await settle();
 }
@@ -124,8 +124,8 @@ describe('sesión', () => {
     await clickText('.toast button', 'Deshacer');
     expect(await setRows()).toEqual([['1 20 9']]);
 
-    await fillAddRow(0, '20', '9', true);
-    expect(await setRows()).toEqual([['1 20 9', '2 PB 20 9']]);
+    await fillAddRow(0, '20', '9');
+    expect(await setRows()).toEqual([['1 20 9', '2 20 9']]);
   });
 
   test('editar una serie: guardar, cancelar y borrar', async () => {
@@ -134,7 +134,7 @@ describe('sesión', () => {
     const reps = await page.$('.set-row.editing input[type=text]');
     await reps!.click({ count: 3 }); await reps!.type('15');
     await page.click('.set-row.editing button[type=submit]'); await settle();
-    expect(await setRows()).toEqual([['1 15 9', '2 PB 20 9']]);
+    expect(await setRows()).toEqual([['1 15 9', '2 20 9']]);
 
     await edit(1);
     await clickText('.set-row.editing button', 'Cancelar');
@@ -142,12 +142,12 @@ describe('sesión', () => {
 
     await edit(1);
     await clickText('.set-row.editing button', 'Borrar serie');
-    expect(await setRows()).toEqual([['1 PB 20 9']]);
+    expect(await setRows()).toEqual([['1 20 9']]);
     await clickText('.toast button', 'Deshacer');
-    expect(await setRows()).toEqual([['1 15 9', '2 PB 20 9']]);
+    expect(await setRows()).toEqual([['1 15 9', '2 20 9']]);
     await edit(1);
     await clickText('.set-row.editing button', 'Borrar serie');
-    expect(await setRows()).toEqual([['1 PB 20 9']]);
+    expect(await setRows()).toEqual([['1 20 9']]);
   });
 
   test('la siguiente sesión sugiere el ejercicio existente y su unidad', async () => {
@@ -177,10 +177,9 @@ describe('sesión', () => {
 });
 
 describe('ejercicios', () => {
-  test('historial con último PB y gráfico', async () => {
+  test('historial con gráfico', async () => {
     await page.goto(`${url}#/exercises`); await settle();
     await clickText('.rows a', 'Wall ball');
-    expect(await page.$eval('.pb-card', (e) => (e as HTMLElement).innerText)).toContain('15 reps · 14 lb');
     expect(await page.$('.chart polyline')).not.toBeNull();
     expect(await page.$eval('.chart figcaption', (e) => e.textContent)).toBe('Peso máximo por sesión (kg)');
   });

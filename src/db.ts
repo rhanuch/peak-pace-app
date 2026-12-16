@@ -51,7 +51,7 @@ export interface ExerciseSet {
   distance?: number; // en la distanceUnit de su SessionExercise
   durationSeconds?: number;
   calories?: number;
-  isPersonalBest: boolean;
+  isPersonalBest: boolean; // ponytail: ya no se marca a mano (el PB se calculará); se conserva lo guardado y las series nuevas van en false
   notes?: string;
   createdAt: Date;
 }

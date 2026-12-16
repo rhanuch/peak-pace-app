@@ -395,10 +395,9 @@ const setHead = (se: db.SessionExercise) =>
   h('div', { class: 'set-row set-head', 'aria-hidden': 'true' },
     h('span', {}, 'Serie'), ...se.measures.map((m) => h('span', {}, measureHead(m, se))), h('span', {}));
 
-/** Fila de una serie; el PB va junto al número y pinta la fila. */
 const setRowView = (set: db.ExerciseSet, n: number, se: db.SessionExercise, editable: boolean) =>
-  h('div', { class: `set-row${set.isPersonalBest ? ' pb' : ''}` },
-    h('span', { class: 'set-n' }, String(n), set.isPersonalBest && h('span', { class: 'badge' }, 'PB')),
+  h('div', { class: 'set-row' },
+    h('span', { class: 'set-n' }, String(n)),
     ...se.measures.map((m) => h('span', {}, cellText(set, m))),
     editable
       ? h('button', {
@@ -429,14 +428,9 @@ function setRowForm({ n, se, value, repeat, onSubmit, onCancel, onDelete, focusK
       placeholder: m === 'time' ? 'm:ss' : undefined,
       'data-focus': i === 0 ? (value ? `edit-${value.id}` : focusKey) : undefined,
       value: v == null ? '' : m === 'time' ? fmtDuration(v) : fmtNum(v),
+      class: i === se.measures.length - 1 ? 'to-end' : undefined,
     })] as const;
   });
-  // PB como botón con la forma de la insignia, en la columna de la derecha (donde las filas guardadas tienen ✎).
-  let isPb = value?.isPersonalBest ?? false;
-  const pb = h('button', {
-    type: 'button', class: 'pb-toggle', 'aria-label': `PB serie ${n}`, 'aria-pressed': String(isPb),
-    onclick: () => { isPb = !isPb; pb.setAttribute('aria-pressed', String(isPb)); },
-  }, 'PB');
   const notes = h('input', { class: 'set-note', type: 'text', 'aria-label': `Nota serie ${n}`, placeholder: 'Nota', value: value?.notes ?? '' });
   const submit = h('button', { class: 'primary', type: 'submit', 'aria-label': `${value ? 'Guardar' : 'Agregar'} serie ${n}` },
     value ? 'Guardar' : 'Agregar');
@@ -452,7 +446,7 @@ function setRowForm({ n, se, value, repeat, onSubmit, onCancel, onDelete, focusK
     onsubmit: (e: Event) => {
       e.preventDefault();
       act(() => {
-        const input: db.SetInput = { isPersonalBest: isPb, notes: notes.value.trim() || undefined };
+        const input: db.SetInput = { isPersonalBest: value?.isPersonalBest ?? false, notes: notes.value.trim() || undefined };
         for (const [m, f] of fields)
           (input as Record<string, unknown>)[db.MEASURE_FIELD[m]] = m === 'time' ? parseDuration(f.value, 'Tiempo') : parseNum(f.value, MEASURE_NAME[m]);
         return onSubmit({ ...value, ...input });
@@ -460,17 +454,19 @@ function setRowForm({ n, se, value, repeat, onSubmit, onCancel, onDelete, focusK
     },
   },
     h('span', { class: 'set-n' }, String(n)),
+    // Campos a todo el ancho (el último toma también la columna del ✎); nota debajo, alineada con ellos; acciones al final.
     ...fields.map(([, f]) => f),
-    pb,
-    h('div', { class: 'set-extra' }, notes, submit),
-    (repeat || onCancel) && h('div', { class: 'set-actions' },
+    notes,
+    h('div', { class: 'set-actions' },
       repeat
         ? h('button', {
             type: 'button', class: 'link',
             onclick: act(() => onSubmit({ ...only(repeat), isPersonalBest: false }), focus),
           }, `Repetir ${setText(repeat, se)}`)
-        : onDelete && h('button', { type: 'button', class: 'link danger', onclick: onDelete }, 'Borrar serie'),
-      onCancel && h('button', { type: 'button', class: 'link', onclick: onCancel }, 'Cancelar'),
+        : onDelete ? h('button', { type: 'button', class: 'link danger', onclick: onDelete }, 'Borrar serie') : h('span', {}),
+      h('span', { class: 'row' },
+        onCancel && h('button', { type: 'button', class: 'link', onclick: onCancel }, 'Cancelar'),
+        submit),
     ),
   );
 }
@@ -529,18 +525,8 @@ async function historyView(id: string) {
   if (!exercise) return notFound();
   const history = await db.exerciseHistory(id);
 
-  let lastPb: { entry: db.HistoryEntry; set: db.ExerciseSet } | undefined;
-  for (const entry of history) {
-    const set = entry.sets.findLast((s) => s.isPersonalBest);
-    if (set) { lastPb = { entry, set }; break; }
-  }
-
   return h('main', {},
     header(exercise.name, '#/exercises'),
-    lastPb && h('div', { class: 'pb-card' },
-      h('span', { class: 'badge' }, 'Último PB'),
-      h('strong', {}, setText(lastPb.set, lastPb.entry.sessionExercise)),
-      h('small', {}, fmtDate(lastPb.entry.session.date))),
     measureChart(history),
     ...(history.length
       ? history.map(({ session, sessionExercise: se, sets }) => h('section', { class: 'block' },
