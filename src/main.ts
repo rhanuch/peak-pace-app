@@ -122,10 +122,10 @@ const act = (fn: () => Promise<unknown>, focus?: string) => async () => {
   await render(focus);
 };
 
-const header = (title: string, back?: string) =>
+const header = (title: string, back?: string, cls?: string) =>
   h('header', {},
     back ? h('a', { href: back, class: 'back', 'aria-label': 'Volver' }, '‹') : null,
-    h('h1', {}, title),
+    h('h1', { class: cls }, title),
     h('nav', {}, h('a', { href: '#/exercises' }, 'Ejercicios'), h('a', { href: '#/settings' }, 'Ajustes')),
   );
 
@@ -136,7 +136,7 @@ const notFound = () => h('main', {}, header('No encontrado', '#/'), h('p', { cla
 async function homeView() {
   const list = await db.listSessions();
   return h('main', {},
-    header('Peak Pace'),
+    header('Peak Pace', undefined, 'brand'),
     h('button', {
       class: 'primary wide',
       onclick: act(async () => { location.hash = `#/sessions/${(await db.createSession()).id}`; }),

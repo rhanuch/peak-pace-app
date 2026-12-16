@@ -1,11 +1,19 @@
+/* Marca Peak Pace: negro verdoso + lima. Michroma ≈ Eurostile Extended del logotipo. */
+@font-face {
+  font-family: 'Michroma';
+  src: url('/fonts/michroma-latin.woff2') format('woff2');
+  font-display: swap;
+}
+
 :root {
-  --bg: #0f172a;
-  --surface: #1e293b;
-  --line: #334155;
-  --text: #f1f5f9;
-  --muted: #94a3b8;
-  --accent: #fbbf24;
-  --accent-text: #1c1917;
+  --bg: #0b0d09;
+  --surface: #181b14;
+  --line: #2e3327;
+  --text: #f2f5ea;
+  --muted: #a3ab95;
+  --accent: #d7f25a;
+  --accent-text: #11140d;
+  --display: 'Michroma', system-ui, sans-serif;
   --danger: #f87171;
   color-scheme: dark;
   font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -24,9 +32,10 @@ main {
   gap: 0.75rem;
 }
 a { color: inherit; }
-h1, h2 { margin: 0; }
-h1 { font-size: 1.4rem; flex: 1; }
-h2 { font-size: 1.1rem; flex: 1; }
+h1, h2 { margin: 0; font-family: var(--display); font-weight: 400; letter-spacing: 0.02em; }
+h1 { font-size: 1.15rem; flex: 1; text-transform: uppercase; }
+.brand { color: var(--accent); }
+h2 { font-size: 0.95rem; flex: 1; }
 small, .muted { color: var(--muted); }
 small { display: block; }
 
@@ -88,7 +97,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .sets li.pb { color: var(--accent); font-weight: 600; }
 .badge {
   display: inline-block; margin-left: 0.5rem; padding: 0 0.4rem; border-radius: 6px; font-size: 0.75rem;
-  background: var(--accent); color: var(--accent-text); font-weight: 700; vertical-align: middle;
+  background: var(--accent); color: var(--accent-text); font: 0.65rem/1.6 var(--display); vertical-align: middle;
 }
 .set-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; padding-top: 0.5rem; }
 .set-form label:not(.check) { display: flex; flex-direction: column; gap: 0.15rem; width: 5.5rem; }
@@ -103,7 +112,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
   border: 2px solid var(--accent); background: var(--surface);
 }
 .pb-card .badge { margin: 0; align-self: flex-start; }
-.pb-card strong { font-size: 1.5rem; color: var(--accent); }
+.pb-card strong { font: 1.3rem var(--display); color: var(--accent); }
 .chart { margin: 0; background: var(--surface); border-radius: 12px; padding: 0.5rem; }
 .chart svg { width: 100%; height: auto; display: block; }
 .chart polyline { fill: none; stroke: var(--accent); stroke-width: 2; }
