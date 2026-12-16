@@ -136,7 +136,7 @@ function showPhoto(blob: Blob) {
 
 const fmtDate = (d: db.LocalDate) => {
   const [y, m, day] = d.split('-').map(Number);
-  return new Date(y, m - 1, day).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(y, m - 1, day).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
 };
 const fmtNum = (n: number) => n.toLocaleString('es', { maximumFractionDigits: 2 });
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -233,7 +233,9 @@ const header = (title: string, back?: string, cls?: string) =>
   h('header', {},
     back ? h('a', { href: back, class: 'back', 'aria-label': 'Volver' }, '‹') : null,
     h('h1', { class: cls }, title),
-    h('nav', {}, h('a', { href: '#/exercises' }, 'Ejercicios'), h('a', { href: '#/settings' }, 'Ajustes')),
+    // Navegación jerárquica (como iOS): «Ejercicios · Ajustes» solo en el inicio; en las demás vistas, ‹ y el título
+    // con todo el ancho (con los enlaces al lado, «Ejercicios» o un nombre largo no cabían).
+    !back && h('nav', {}, h('a', { href: '#/exercises' }, 'Ejercicios'), h('a', { href: '#/settings' }, 'Ajustes')),
   );
 
 const notFound = () => h('main', {}, header('No encontrado', '#/'), h('p', { class: 'empty' }, 'Esto ya no existe.'));
@@ -648,6 +650,7 @@ navigator.storage?.persist?.();
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('./sw.js');
 addEventListener('hashchange', () => {
   editingSetId = undefined; // salir de una vista cierra la edición en curso
+  hideToast(); // el aviso (y su Deshacer) es de la vista que se deja
   render().then(() => scrollTo(0, 0));
 });
 render();

@@ -174,7 +174,12 @@ describe('sesión', () => {
   });
 
   test('«Terminar sesión» vuelve al inicio', async () => {
+    expect(await page.$('header nav')).toBeNull(); // fuera del inicio: ‹ y el título, sin los enlaces
+    await page.type('#session-notes', ' ok'); await new Promise((r) => setTimeout(r, 900));
+    expect(await toastText()).toContain('Guardado');
     await clickText('a', 'Terminar sesión');
+    expect(await toastText()).toBe(''); // el aviso no sigue en la vista nueva
+    expect(await page.$('header nav')).not.toBeNull(); // la navegación solo vive en el inicio
     expect(new URL(page.url()).hash).toBe('#/');
     expect((await page.$$('.card')).length).toBe(2);
   });
@@ -185,6 +190,8 @@ describe('ejercicios', () => {
     await page.goto(`${url}#/exercises`); await settle();
     await clickText('.rows a', 'Wall ball');
     expect(await page.$('.chart polyline')).not.toBeNull();
+    const dates = await page.$$eval('.block h2', (hs) => hs.map((h) => h.textContent));
+    expect(dates.every((d) => /^\d{1,2} \S+ \d{4}$/.test(d!))).toBe(true); // solo la fecha, sin el día de la semana
     expect(await page.$eval('.chart figcaption', (e) => e.textContent)).toBe('Peso máximo por sesión (kg)');
   });
 
