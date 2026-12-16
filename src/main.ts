@@ -71,7 +71,8 @@ const fmtNum = (n: number) => n.toLocaleString('es', { maximumFractionDigits: 2 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const fmtBytes = (b = 0) => (b < 1e6 ? `${fmtNum(b / 1e3)} KB` : `${fmtNum(b / 1e6)} MB`);
 const setText = (s: db.SetInput, unit: db.WeightUnit) =>
-  [s.reps != null && `${fmtNum(s.reps)} reps`, s.weight != null && `${fmtNum(s.weight)} ${unit}`].filter(Boolean).join(' × ') || '—';
+  [s.reps != null && `${fmtNum(s.reps)} reps`, s.weight != null && `${fmtNum(s.weight)} ${unit}`].filter(Boolean).join(' · ') || '—';
+const setLabel = (i: number) => h('span', { class: 'set-n' }, `Serie ${i + 1}`);
 
 /** Acepta coma decimal (teclado en español). */
 function parseNum(raw: string, field: string) {
@@ -252,12 +253,15 @@ function blockView({ sessionExercise: se, exercise, sets }: db.Block) {
       onchange: (e: Event) =>
         act(() => db.updateSessionExercise({ ...se, notes: (e.target as HTMLInputElement).value.trim() || undefined }))(),
     }),
-    sets.length > 0 && h('ol', { class: 'sets' }, ...sets.map((set) =>
+    sets.length > 0 && h('ol', { class: 'sets' }, ...sets.map((set, i) =>
       set.id === editingSetId
-        ? h('li', {}, setForm(set, unit, 'Guardar', async (v) => { await db.updateSet(set, v); editingSetId = undefined; },
-            () => { editingSetId = undefined; render(); }))
+        ? h('li', {}, setForm({
+            title: `Editar serie ${i + 1}`, submitLabel: 'Guardar', unit, value: set,
+            onSubmit: async (v) => { await db.updateSet(set, v); editingSetId = undefined; },
+            onCancel: () => { editingSetId = undefined; render(); },
+          }))
         : h('li', { class: set.isPersonalBest ? 'pb' : '' },
-            h('span', { class: 'grow' }, setText(set, unit), set.isPersonalBest && h('span', { class: 'badge' }, 'PB'),
+            h('span', { class: 'grow' }, setLabel(i), setText(set, unit), set.isPersonalBest && h('span', { class: 'badge' }, 'PB'),
               set.notes && h('small', {}, set.notes)),
             h('button', { class: 'icon', 'aria-label': 'Editar serie', onclick: () => { editingSetId = set.id; render(); } }, '✎'),
             h('button', {
@@ -265,40 +269,63 @@ function blockView({ sessionExercise: se, exercise, sets }: db.Block) {
               onclick: () => confirm('¿Borrar esta serie?') && act(() => db.deleteSet(set))(),
             }, '✕'),
           ))),
-    // Precargado con la última serie para encadenar series iguales rápido.
-    setForm({ reps: last?.reps, weight: last?.weight, isPersonalBest: false }, unit, '+ Serie',
-      (v) => db.addSet(se.id, v), undefined, focus, se.id),
+    // La última serie va como sugerencia (en gris): enviar vacío la repite.
+    setForm({
+      title: sets.length ? `Siguiente serie (${sets.length + 1})` : 'Primera serie', submitLabel: 'Agregar serie', unit,
+      suggestion: last, onSubmit: (v) => db.addSet(se.id, v), focus, focusKey: se.id,
+    }),
   );
 }
 
+interface SetFormOptions {
+  title: string;
+  submitLabel: string;
+  unit: db.WeightUnit;
+  value?: db.SetInput; // valores reales (editar)
+  suggestion?: Partial<db.SetInput>; // se muestran en gris y se usan si el campo queda vacío (agregar)
+  onSubmit: (v: db.SetInput) => Promise<unknown>;
+  onCancel?: () => void;
+  focus?: string;
+  focusKey?: string;
+}
+
 let formSeq = 0;
-function setForm(
-  init: db.SetInput, unit: db.WeightUnit, submitLabel: string,
-  onSubmit: (v: db.SetInput) => Promise<unknown>, onCancel?: () => void, focus?: string, focusKey?: string,
-) {
+function setForm({ title, submitLabel, unit, value, suggestion, onSubmit, onCancel, focus, focusKey }: SetFormOptions) {
   const n = ++formSeq;
-  const reps = h('input', { id: `reps-${n}`, type: 'text', inputmode: 'numeric', value: init.reps ?? '', 'data-focus': focusKey });
-  const weight = h('input', { id: `weight-${n}`, type: 'text', inputmode: 'decimal', value: init.weight != null ? fmtNum(init.weight) : '' });
-  const pb = h('input', { id: `pb-${n}`, type: 'checkbox', checked: init.isPersonalBest });
-  const notes = h('input', { id: `notes-${n}`, type: 'text', value: init.notes ?? '', placeholder: 'Notas' });
+  const num = (v?: number) => (v != null ? fmtNum(v) : '');
+  const reps = h('input', {
+    id: `reps-${n}`, type: 'text', inputmode: 'numeric', 'data-focus': focusKey,
+    value: num(value?.reps), placeholder: num(suggestion?.reps),
+  });
+  const weight = h('input', {
+    id: `weight-${n}`, type: 'text', inputmode: 'decimal',
+    value: num(value?.weight), placeholder: num(suggestion?.weight),
+  });
+  const pb = h('input', { id: `pb-${n}`, type: 'checkbox', checked: value?.isPersonalBest });
+  const notes = h('input', { id: `notes-${n}`, type: 'text', value: value?.notes ?? '', placeholder: 'Opcional' });
+  // ponytail: vacío = sugerencia; para registrar una serie sin peso después de una con peso, editarla.
+  const read = (input: HTMLInputElement, field: string) => parseNum(input.value || input.placeholder, field);
   return h('form', {
     class: 'set-form',
     onsubmit: (e: Event) => {
       e.preventDefault();
       act(() => onSubmit({
-        reps: parseNum(reps.value, 'Reps'),
-        weight: parseNum(weight.value, 'Peso'),
+        reps: read(reps, 'Reps'),
+        weight: read(weight, 'Peso'),
         isPersonalBest: pb.checked,
         notes: notes.value.trim() || undefined,
       }), focus)();
     },
   },
+    h('p', { class: 'form-title' }, title),
     h('label', { for: reps.id }, 'Reps', reps),
     h('label', { for: weight.id }, `Peso (${unit})`, weight),
     h('label', { for: pb.id, class: 'check' }, pb, 'PB'),
-    h('label', { for: notes.id, class: 'grow' }, 'Notas', notes),
-    h('button', { class: 'primary', type: 'submit' }, submitLabel),
-    onCancel && h('button', { type: 'button', onclick: onCancel }, 'Cancelar'),
+    h('label', { for: notes.id, class: 'notes' }, 'Notas', notes),
+    h('div', { class: 'actions' },
+      h('button', { class: 'primary', type: 'submit' }, submitLabel),
+      onCancel && h('button', { type: 'button', onclick: onCancel }, 'Cancelar'),
+    ),
   );
 }
 
@@ -373,8 +400,8 @@ async function historyView(id: string) {
       ? history.map(({ session, sessionExercise: se, sets }) => h('section', { class: 'block' },
           h('h2', {}, h('a', { href: `#/sessions/${session.id}` }, fmtDate(session.date))),
           se.notes && h('p', { class: 'muted' }, se.notes),
-          h('ol', { class: 'sets' }, ...sets.map((s) => h('li', { class: s.isPersonalBest ? 'pb' : '' },
-            h('span', { class: 'grow' }, setText(s, se.weightUnit), s.isPersonalBest && h('span', { class: 'badge' }, 'PB'),
+          h('ol', { class: 'sets' }, ...sets.map((s, i) => h('li', { class: s.isPersonalBest ? 'pb' : '' },
+            h('span', { class: 'grow' }, setLabel(i), setText(s, se.weightUnit), s.isPersonalBest && h('span', { class: 'badge' }, 'PB'),
               s.notes && h('small', {}, s.notes))))),
         ))
       : [h('p', { class: 'empty' }, 'Sin series todavía.')]),

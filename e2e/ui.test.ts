@@ -1,4 +1,4 @@
-// Integración: la app construida (dist/) respeta la paleta y la tipografía de la marca.
+// Integración sobre la app construida (dist/): paleta y tipografía de la marca, y layout en varios anchos.
 // Requiere `npm run build` antes y Chrome instalado (CHROME_PATH para otra ruta).
 import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -138,4 +138,17 @@ test('el acento lima marca la acción principal y los PB', async () => {
   const primary = await page.$eval('button.primary', (e) => getComputedStyle(e).backgroundColor);
   const toHex = (rgb: string) => '#' + rgb.match(/\d+/g)!.slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('');
   expect([pb, card, primary].map(toHex)).toEqual([accent, accent, accent]);
+});
+
+describe.each([320, 390, 768])('ancho %ipx', (width) => {
+  test.each(Object.entries(VIEWS))('vista %s: nada se sale de la pantalla', async (_, hash) => {
+    await page.setViewport({ width, height: 800 });
+    await open(hash);
+    const overflow = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('#app *')]
+        .filter((el) => el.getBoundingClientRect().right > innerWidth + 1)
+        .map((el) => `${el.tagName.toLowerCase()}.${el.className} → ${Math.round(el.getBoundingClientRect().right)}px`));
+    expect(overflow).toEqual([]);
+    await page.setViewport({ width: 390, height: 844 });
+  });
 });
