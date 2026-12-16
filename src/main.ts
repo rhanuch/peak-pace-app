@@ -156,7 +156,6 @@ async function homeView() {
       h('p', { class: 'muted' }, 'Así se abre a pantalla completa, funciona sin conexión y el navegador no borra tus datos por inactividad.'),
     ),
     h('footer', {},
-      'Hecho por Rodrigo Hanuch · ',
       h('a', { href: 'https://github.com/rhanuch/peak-pace-app', target: '_blank', rel: 'noopener' }, 'Código fuente'),
     ),
   );
