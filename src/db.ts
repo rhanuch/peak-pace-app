@@ -64,12 +64,15 @@ export const db = () =>
     },
   }));
 
+export const SAVED = 'peak-pace:saved';
+
 /** Una sola transacción sobre todos los stores: si fn lanza, no se escribe nada. */
 export async function write<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   const tx = (await db()).transaction(STORES, 'readwrite');
   try {
     const result = await fn(tx);
     await tx.done;
+    globalThis.dispatchEvent?.(new Event(SAVED)); // la UI muestra «Guardado»
     return result;
   } catch (e) {
     tx.done.catch(() => {});
@@ -125,8 +128,12 @@ export const createSession = () =>
     return s;
   });
 
-export const updateSession = (s: Session) =>
-  write((tx) => tx.objectStore('sessions').put({ ...s, updatedAt: new Date() }));
+/** Cambia solo los campos dados, sobre lo que está guardado (no sobre una copia vieja de la vista). */
+export const patchSession = (id: string, patch: Partial<Pick<Session, 'date' | 'notes' | 'photo'>>) =>
+  write(async (tx) => {
+    const s = await must(tx.objectStore('sessions').get(id), 'La sesión');
+    await tx.objectStore('sessions').put({ ...s, ...patch, updatedAt: new Date() });
+  });
 
 export const deleteSession = (id: string) =>
   write(async (tx) => {
@@ -244,9 +251,10 @@ export const addSessionExercise = (sessionId: string, exerciseId: string) =>
     return se;
   });
 
-export const updateSessionExercise = (se: SessionExercise) =>
+export const patchSessionExercise = (id: string, patch: Partial<Pick<SessionExercise, 'weightUnit' | 'notes'>>) =>
   write(async (tx) => {
-    await tx.objectStore('sessionExercises').put(se);
+    const se = await must(tx.objectStore('sessionExercises').get(id), 'El ejercicio de la sesión');
+    await tx.objectStore('sessionExercises').put({ ...se, ...patch });
     await touchSession(tx, se.sessionId);
   });
 
@@ -272,6 +280,15 @@ export const addSet = (sessionExerciseId: string, input: SetInput) =>
       createdAt: new Date(),
     };
     await store.add(set);
+    await touchSession(tx, se.sessionId);
+    return set;
+  });
+
+/** Deshacer un borrado: vuelve a insertar la serie tal cual, si su ejercicio de sesión sigue existiendo. */
+export const restoreSet = (set: ExerciseSet) =>
+  write(async (tx) => {
+    const se = await must(tx.objectStore('sessionExercises').get(set.sessionExerciseId), 'El ejercicio de la sesión');
+    await tx.objectStore('exerciseSets').put(set);
     await touchSession(tx, se.sessionId);
   });
 

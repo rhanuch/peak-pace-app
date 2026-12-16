@@ -46,6 +46,8 @@ async function clickText(selector: string, label: string) {
     if ((await el.evaluate((e) => e.textContent!.trim())) === label) { await el.click(); return settle(); }
   throw new Error(`no hay ${selector} «${label}»`);
 }
+const toastText = () => page.$eval('.toast', (e) => (e.classList.contains('show') ? (e as HTMLElement).innerText : ''));
+const addDisabled = () => page.$eval('.block .set-row.adding button[type=submit]', (b) => (b as HTMLButtonElement).disabled);
 const isOpen = (selector: string) => page.$eval(selector, (d) => (d as HTMLDialogElement).open);
 /** Filas de series por ejercicio, como texto: «n reps peso [PB]». */
 const setRows = () =>
@@ -99,12 +101,28 @@ describe('sesión', () => {
     expect(await text()).toContain('Peso (lb)');
   });
 
-  test('agregar serie, repetirla con ✓ vacío y marcar PB', async () => {
+  test('las notas se guardan solas al escribir, sin perder el cursor, y se ve «Guardado»', async () => {
+    await page.type('#session-notes', 'Hero WOD');
+    await new Promise((r) => setTimeout(r, 1000)); // pausa al escribir, sin salir del campo
+    expect(await toastText()).toContain('Guardado');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('session-notes');
+    await page.reload({ waitUntil: 'networkidle0' }); await settle();
+    expect(await page.$eval('#session-notes', (t) => (t as HTMLTextAreaElement).value)).toBe('Hero WOD');
+  });
+
+  test('«Agregar» solo se activa con datos; «Repetir» y «Deshacer» son explícitos', async () => {
+    expect(await addDisabled()).toBe(true);
     await fillAddRow(0, '20', '9');
-    const add = (await page.$$('.block .set-row.adding'))[0];
-    expect(await add.$$eval('input[type=text]', (is) => is.slice(0, 2).map((i) => (i as HTMLInputElement).placeholder))).toEqual(['20', '9']);
-    await (await add.$('input[type=checkbox]'))!.click();
-    await (await add.$('button[type=submit]'))!.click(); await settle();
+    expect(await setRows()).toEqual([['1 20 9']]);
+    expect(await toastText()).toContain('Serie 1 agregada');
+    expect(await addDisabled()).toBe(true); // la fila nueva queda vacía: tocar Agregar de nuevo no hace nada
+
+    await clickText('.block .set-row.adding button', 'Repetir 20 × 9 lb');
+    expect(await setRows()).toEqual([['1 20 9', '2 20 9']]);
+    await clickText('.toast button', 'Deshacer');
+    expect(await setRows()).toEqual([['1 20 9']]);
+
+    await fillAddRow(0, '20', '9', true);
     expect(await setRows()).toEqual([['1 20 9', '2 20 9 PB']]);
   });
 
@@ -120,6 +138,11 @@ describe('sesión', () => {
     await clickText('.set-row.editing button', 'Cancelar');
     expect(await page.$('.set-row.editing')).toBeNull();
 
+    await edit(1);
+    await clickText('.set-row.editing button', 'Borrar serie');
+    expect(await setRows()).toEqual([['1 20 9 PB']]);
+    await clickText('.toast button', 'Deshacer');
+    expect(await setRows()).toEqual([['1 15 9', '2 20 9 PB']]);
     await edit(1);
     await clickText('.set-row.editing button', 'Borrar serie');
     expect(await setRows()).toEqual([['1 20 9 PB']]);
@@ -142,6 +165,12 @@ describe('sesión', () => {
     await clickText('.suggest button', 'Crear «Burpee»');
     await page.click('.block:last-of-type button[aria-label="Quitar Burpee de la sesión"]'); await settle();
     expect(await page.$$eval('.block h2', (hs) => hs.map((h) => h.textContent))).toEqual(['Wall ball']);
+  });
+
+  test('«Terminar sesión» vuelve al inicio', async () => {
+    await clickText('a', 'Terminar sesión');
+    expect(new URL(page.url()).hash).toBe('#/');
+    expect((await page.$$('.card')).length).toBe(2);
   });
 });
 

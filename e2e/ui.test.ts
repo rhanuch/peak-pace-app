@@ -66,7 +66,12 @@ const VIEWS: Record<string, string> = {
 async function open(hash: string) {
   await page.goto(url + hash);
   await page.waitForSelector('main');
-  if (hash.startsWith('#/sessions/')) await page.type('#add-exercise', 'nuevo'); // muestra «Crear «nuevo»»
+  if (hash.startsWith('#/sessions/')) {
+    // fila en edición: sus acciones también deben caber (puede seguir abierta si se repite la misma URL)
+    if (!(await page.$('.set-row.editing'))) await page.click('button[aria-label="Editar serie 1"]');
+    await page.waitForSelector('.set-row.editing');
+    await page.type('#add-exercise', 'nuevo'); // muestra «Crear «nuevo»»
+  }
 }
 
 /** Colores y fuentes que el navegador realmente aplica a cada elemento visible. */
