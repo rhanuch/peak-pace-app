@@ -86,8 +86,12 @@ addEventListener(db.SAVED, () => {
  *  Va en el campo o en un contenedor: input y change suben desde los campos de adentro. */
 function autosave(save: (e: Event) => Promise<unknown>) {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const saved = new WeakMap<EventTarget, string>(); // por campo: al salir no se vuelve a guardar lo ya guardado en la pausa
   const run = (e: Event) => {
     clearTimeout(timer);
+    const v = (e.target as HTMLInputElement).value;
+    if (saved.get(e.target!) === v) return;
+    saved.set(e.target!, v);
     save(e).catch((err) => alert((err as Error).message));
   };
   return { oninput: (e: Event) => { clearTimeout(timer); timer = setTimeout(() => run(e), 700); }, onchange: run };

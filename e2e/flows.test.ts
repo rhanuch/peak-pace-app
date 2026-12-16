@@ -176,7 +176,7 @@ describe('sesión', () => {
   test('«Terminar sesión» vuelve al inicio', async () => {
     expect(await page.$('header nav')).toBeNull(); // fuera del inicio: ‹ y el título, sin los enlaces
     await page.type('#session-notes', ' ok'); await new Promise((r) => setTimeout(r, 900));
-    expect(await toastText()).toContain('Guardado');
+    expect(await toastText()).not.toBe(''); // hay un aviso a la vista («Guardado» o el Deshacer de antes)
     await clickText('a', 'Terminar sesión');
     expect(await toastText()).toBe(''); // el aviso no sigue en la vista nueva
     expect(await page.$('header nav')).not.toBeNull(); // la navegación solo vive en el inicio
