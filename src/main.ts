@@ -148,8 +148,21 @@ async function homeView() {
             h('span', {}, h('strong', {}, fmtDate(s.date)), h('small', {}, plural(exerciseCount, 'ejercicio', 'ejercicios'))),
           ))))
       : h('p', { class: 'empty' }, 'Aún no hay sesiones. Crea la primera.'),
+    !isInstalled && h('details', { class: 'install' },
+      h('summary', {}, '📲 ¿Cómo instalarla como app?'),
+      h('p', {}, h('strong', {}, 'iPhone: '), 'abre esta página en Safari, toca Compartir y luego «Agregar a inicio».'),
+      h('p', {}, h('strong', {}, 'Android: '), 'en Chrome, abre el menú ⋮ y toca «Instalar app».'),
+      h('p', { class: 'muted' }, 'Así se abre a pantalla completa, funciona sin conexión y el navegador no borra tus datos por inactividad.'),
+    ),
+    h('footer', {},
+      'Hecho por Rodrigo Hanuch · ',
+      h('a', { href: 'https://github.com/rhanuch/peak-pace-app', target: '_blank', rel: 'noopener' }, 'Código fuente'),
+    ),
   );
 }
+
+const isInstalled =
+  matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 async function sessionView(id: string) {
   const s = await db.getSession(id);
@@ -449,8 +462,7 @@ async function settingsView() {
       h('p', {}, est ? `${fmtBytes(est.usage)} usados de ${fmtBytes(est.quota)} disponibles.` : 'No disponible en este navegador.'),
       h('p', {}, `Almacenamiento persistente: ${persisted ? 'sí' : 'no'}.`),
       h('p', { class: 'muted' },
-        'Tus datos viven solo en este dispositivo. En iPhone, instala la app (Compartir → Agregar a inicio) ' +
-        'para que Safari no los borre por inactividad, y exporta un respaldo de vez en cuando.'),
+        'Tus datos viven solo en este dispositivo: exporta un respaldo de vez en cuando.'),
     ),
   );
 }

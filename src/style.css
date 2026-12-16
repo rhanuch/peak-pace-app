@@ -120,3 +120,9 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .chart circle { fill: var(--accent); }
 .chart text { fill: var(--muted); font-size: 10px; }
 .chart figcaption { color: var(--muted); font-size: 0.8rem; text-align: center; }
+
+.install { background: var(--surface); border-radius: 12px; padding: 0 0.75rem; }
+.install summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.install p { margin: 0 0 0.75rem; }
+footer { color: var(--muted); font-size: 0.85rem; text-align: center; padding-top: 1rem; }
+footer a { min-height: 44px; display: inline-flex; align-items: center; }

@@ -105,7 +105,7 @@ describe('marca en el código', () => {
   });
 
   test('manifest e index.html usan los colores de la marca', () => {
-    const manifest = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8'));
+    const manifest = JSON.parse(readFileSync('src/manifest.webmanifest', 'utf8'));
     const themeColor = readFileSync('index.html', 'utf8').match(/name="theme-color" content="([^"]+)"/)![1];
     for (const c of [manifest.theme_color, manifest.background_color, themeColor]) expect(TOKENS).toContain(norm(c));
   });

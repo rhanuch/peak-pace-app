@@ -3,7 +3,9 @@
 const CACHE = `peak-pace-${VERSION}`;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache: 'reload' → baja todo de la red, no del caché HTTP (que podría tener una versión vieja).
+  const requests = ASSETS.map((url) => new Request(url, { cache: 'reload' }));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(requests)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -14,13 +16,15 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Cache-first: la app es estática y versionada; sin red, todo sale del caché.
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  e.respondWith(
-    caches.match(req, { ignoreSearch: true })
-      .then((hit) => hit || (req.mode === 'navigate' ? caches.match('./') : undefined))
-      .then((hit) => hit || fetch(req)),
-  );
+  // HTML: primero la red, para ver siempre el último deploy; sin conexión, el shell precacheado.
+  // ponytail: con red muy lenta espera al fetch; agregar timeout si molesta.
+  if (req.mode === 'navigate') {
+    e.respondWith(fetch(req).catch(() => caches.match('./')));
+    return;
+  }
+  // Lo demás tiene el hash o ?v= en la URL: caché primero.
+  e.respondWith(caches.match(req).then((hit) => hit || fetch(req)));
 });
