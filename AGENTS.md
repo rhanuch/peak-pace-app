@@ -33,12 +33,23 @@ Valen para cualquier agente que toque este repo (Claude incluido). La UI va en e
 - **Accesibilidad:** todo input tiene `<label>` o `aria-label`, los botones de solo ícono llevan `aria-label` y el foco queda visible.
 - **Antes de inventar un patrón:** mira cómo lo resuelven las apps de registro de entrenamiento conocidas (Hevy, Strong).
 
+## Antes de cada commit: probar de verdad
+
+Nada se commitea sin haberlo usado como lo usaría una persona y comprobado que funciona. Que compile, que pasen los tests unitarios o que se vea bien en una captura no basta.
+- **Interactivo:** levanta el build (`npm run build && npm run preview`) y ejercita con clics y teclado reales (puppeteer-core) cada cosa que tocaste. Abre y cierra cada diálogo por todas sus salidas (botón, Escape, tocar afuera); guarda, cancela y borra; recarga y revisa que el dato quedó.
+  - Ejemplo de lo que se escapa si no: «Listo» en la hoja «Instalar app» no la cerraba, porque un handler `onclick` devolvía `false` y cancelaba el envío del `<form method="dialog">`. Se veía bien en capturas y pasaba todos los tests de estilo.
+- **Que quede cubierto:** todo botón, diálogo o flujo nuevo o cambiado entra en `e2e/flows.test.ts`, para que el CI lo vuelva a probar en cada push.
+- **Comprueba que el test atrapa el error:** rompe a propósito lo que arreglaste y confirma que el test falla; después restáuralo.
+- **Sin errores en consola** durante el recorrido.
+
 ## Tests: la interfaz no se rompe
 
 - `npm test`: tests unitarios del modelo de datos y del respaldo.
-- `npm run build && npm run test:e2e`: `e2e/ui.test.ts` corre sobre la app construida en Chrome (`CHROME_PATH` si no está en la ruta estándar). Revisa:
-  - que solo se usen colores de los tokens y solo Michroma o Inter, que ambas fuentes carguen y que el acento marque el botón principal y los PB;
-  - que ninguna vista se salga de la pantalla a 320, 390 y 768 px.
+- `npm run build && npm run test:e2e`: corre sobre la app construida en Chrome (`CHROME_PATH` si no está en la ruta estándar).
+  - `e2e/flows.test.ts`: recorre la app con clics, teclado y diálogos reales (instalar, sesión, foto, series, edición, catálogo, respaldo, offline) y falla con errores en consola.
+  - `e2e/ui.test.ts` revisa:
+    - que solo se usen colores de los tokens y solo Michroma o Inter, que ambas fuentes carguen y que el acento marque el botón principal y los PB;
+    - que ninguna vista se salga de la pantalla a 320, 390 y 768 px.
 - **Vista nueva:** agrégala a `VIEWS` en `e2e/ui.test.ts`, con datos de ejemplo en `seed()` si los necesita.
 - **Elemento clave de la marca nuevo:** agrega una aserción, como la del acento.
 - **Si un test falla:** arregla la interfaz. No relajes el test ni amplíes las listas de colores o fuentes permitidas sin que lo pida el usuario.

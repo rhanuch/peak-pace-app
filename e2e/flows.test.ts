@@ -1,0 +1,196 @@
+// Integración interactiva sobre la app construida (dist/): clics, teclado y diálogos reales, como una persona.
+// Cada botón y diálogo de la app debe estar cubierto aquí (ver AGENTS.md).
+import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import puppeteer, { type Browser, type Page } from 'puppeteer-core';
+import { preview, type PreviewServer } from 'vite';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+
+const CHROME =
+  process.env.CHROME_PATH ??
+  (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome');
+
+const tmp = mkdtempSync(join(tmpdir(), 'peak-pace-flows-'));
+const PHOTO = join(tmp, 'pizarra.png');
+writeFileSync(PHOTO, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64'));
+
+let server: PreviewServer;
+let browser: Browser;
+let page: Page;
+let url: string;
+let promptAnswer = '';
+const errors: string[] = [];
+
+beforeAll(async () => {
+  server = await preview({ logLevel: 'silent', preview: { port: 4191 } });
+  url = server.resolvedUrls!.local[0];
+  browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
+  page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  page.on('dialog', (d) => (d.type() === 'prompt' ? d.accept(promptAnswer) : d.accept()));
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto(url, { waitUntil: 'networkidle0' });
+}, 60_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+const settle = () => new Promise((r) => setTimeout(r, 300));
+const text = () => page.$eval('#app', (e) => (e as HTMLElement).innerText);
+async function clickText(selector: string, label: string) {
+  for (const el of await page.$$(selector))
+    if ((await el.evaluate((e) => e.textContent!.trim())) === label) { await el.click(); return settle(); }
+  throw new Error(`no hay ${selector} «${label}»`);
+}
+const isOpen = (selector: string) => page.$eval(selector, (d) => (d as HTMLDialogElement).open);
+/** Filas de series por ejercicio, como texto: «n reps peso [PB]». */
+const setRows = () =>
+  page.$$eval('.block', (bs) => bs.map((b) =>
+    [...b.querySelectorAll<HTMLElement>('.set-row:not(.set-head):not(.adding):not(.editing)')]
+      .map((r) => r.innerText.replace('✎', '').replace(/\s+/g, ' ').trim())));
+async function fillAddRow(block: number, reps: string, weight: string, pb = false) {
+  const row = (await page.$$('.block .set-row.adding'))[block];
+  const [r, w] = await row.$$('input[type=text]');
+  await r.type(reps);
+  await w.type(weight);
+  if (pb) await (await row.$('input[type=checkbox]'))!.click();
+  await (await row.$('button[type=submit]'))!.click();
+  await settle();
+}
+
+describe('inicio', () => {
+  test('«Instalar app» abre la hoja y se cierra con Listo, Escape y tocando afuera', async () => {
+    await clickText('footer button', 'Instalar app');
+    expect(await isOpen('dialog.sheet')).toBe(true);
+    await clickText('dialog.sheet button', 'Listo');
+    expect(await isOpen('dialog.sheet')).toBe(false);
+
+    await clickText('footer button', 'Instalar app');
+    await page.keyboard.press('Escape'); await settle();
+    expect(await isOpen('dialog.sheet')).toBe(false);
+
+    await clickText('footer button', 'Instalar app');
+    await page.mouse.click(195, 20); await settle(); // fondo, sobre la hoja
+    expect(await isOpen('dialog.sheet')).toBe(false);
+  });
+});
+
+describe('sesión', () => {
+  test('nueva sesión con foto, que se abre en grande y se cierra', async () => {
+    await clickText('button', '+ Nueva sesión');
+    expect(page.url()).toContain('#/sessions/');
+    await (await page.$$('.photo input[type=file]'))[1].uploadFile(PHOTO);
+    await page.waitForSelector('.photo-thumb img');
+    await page.click('.photo-thumb'); await settle();
+    expect(await isOpen('dialog.photo-dialog')).toBe(true);
+    await clickText('dialog.photo-dialog button', 'Cerrar');
+    expect(await isOpen('dialog.photo-dialog')).toBe(false);
+  });
+
+  test('crear ejercicio desde el buscador y cambiar a lb', async () => {
+    await page.type('#add-exercise', 'Wall ball'); await settle();
+    await clickText('.suggest button', 'Crear «Wall ball»');
+    await clickText('.block .seg button', 'lb');
+    expect(await page.$eval('.block .seg [aria-pressed=true]', (b) => b.textContent)).toBe('lb');
+    expect(await text()).toContain('Peso (lb)');
+  });
+
+  test('agregar serie, repetirla con ✓ vacío y marcar PB', async () => {
+    await fillAddRow(0, '20', '9');
+    const add = (await page.$$('.block .set-row.adding'))[0];
+    expect(await add.$$eval('input[type=text]', (is) => is.slice(0, 2).map((i) => (i as HTMLInputElement).placeholder))).toEqual(['20', '9']);
+    await (await add.$('input[type=checkbox]'))!.click();
+    await (await add.$('button[type=submit]'))!.click(); await settle();
+    expect(await setRows()).toEqual([['1 20 9', '2 20 9 PB']]);
+  });
+
+  test('editar una serie: guardar, cancelar y borrar', async () => {
+    const edit = async (n: number) => { await page.click(`.block button[aria-label="Editar serie ${n}"]`); await settle(); };
+    await edit(1);
+    const reps = await page.$('.set-row.editing input[type=text]');
+    await reps!.click({ count: 3 }); await reps!.type('15');
+    await page.click('.set-row.editing button[type=submit]'); await settle();
+    expect(await setRows()).toEqual([['1 15 9', '2 20 9 PB']]);
+
+    await edit(1);
+    await clickText('.set-row.editing button', 'Cancelar');
+    expect(await page.$('.set-row.editing')).toBeNull();
+
+    await edit(1);
+    await clickText('.set-row.editing button', 'Borrar serie');
+    expect(await setRows()).toEqual([['1 20 9 PB']]);
+  });
+
+  test('la siguiente sesión sugiere el ejercicio existente y su unidad', async () => {
+    await page.goto(url); await settle();
+    await clickText('button', '+ Nueva sesión');
+    await page.type('#add-exercise', 'wall BALL'); await settle();
+    expect(await page.$$eval('.suggest button', (bs) => bs.map((b) => b.textContent))).toEqual(['Wall ball']);
+    await clickText('.suggest button', 'Wall ball');
+    expect(await page.$eval('.block .seg [aria-pressed=true]', (b) => b.textContent)).toBe('lb');
+    await page.$eval('#session-date', (i) => { (i as HTMLInputElement).value = '2026-12-20'; i.dispatchEvent(new Event('change')); });
+    await settle();
+    await fillAddRow(0, '15', '14', true);
+  });
+
+  test('quitar un ejercicio de la sesión', async () => {
+    await page.type('#add-exercise', 'Burpee'); await settle();
+    await clickText('.suggest button', 'Crear «Burpee»');
+    await page.click('.block:last-of-type button[aria-label="Quitar Burpee de la sesión"]'); await settle();
+    expect(await page.$$eval('.block h2', (hs) => hs.map((h) => h.textContent))).toEqual(['Wall ball']);
+  });
+});
+
+describe('ejercicios', () => {
+  test('historial con último PB y gráfico', async () => {
+    await page.goto(`${url}#/exercises`); await settle();
+    await clickText('.rows a', 'Wall ball');
+    expect(await page.$eval('.pb-card', (e) => (e as HTMLElement).innerText)).toContain('15 reps · 14 lb');
+    expect(await page.$('.chart polyline')).not.toBeNull();
+  });
+
+  test('renombrar y eliminar desde el catálogo', async () => {
+    await page.goto(`${url}#/exercises`); await settle();
+    promptAnswer = 'Wall balls';
+    await page.click('button[aria-label="Renombrar Wall ball"]'); await settle();
+    expect(await page.$$eval('.rows a', (as) => as.map((a) => a.textContent))).toContain('Wall balls');
+    await page.click('button[aria-label="Eliminar Burpee"]'); await settle();
+    expect(await page.$$eval('.rows a', (as) => as.map((a) => a.textContent))).toEqual(['Wall balls']);
+  });
+});
+
+describe('respaldo y offline', () => {
+  test('exportar, borrar todo e importar devuelve los datos', async () => {
+    const cdp = await page.createCDPSession();
+    const dir = join(tmp, 'descargas');
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dir });
+    await page.goto(`${url}#/settings`); await settle();
+    await page.evaluate(() => { (navigator as { canShare?: unknown }).canShare = undefined; }); // headless: descarga, no hoja de compartir
+    await clickText('button', 'Exportar');
+    await new Promise((r) => setTimeout(r, 1000));
+    const file = readdirSync(dir).find((f) => f.endsWith('.json'))!;
+    expect(file).toBeTruthy();
+
+    await page.select('#import-mode', 'replace');
+    await (await page.$('input[type=file]'))!.uploadFile(join(dir, file));
+    await new Promise((r) => setTimeout(r, 1000));
+    await page.goto(url); await settle();
+    expect((await page.$$('.card')).length).toBe(2);
+  });
+
+  test('sin conexión la app sigue abriendo', async () => {
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.setOfflineMode(true);
+    await page.reload({ waitUntil: 'domcontentloaded' }); await settle();
+    expect(await text()).toContain('Nueva sesión');
+    await page.setOfflineMode(false);
+  });
+
+  test('sin errores en consola en todo el recorrido', () => {
+    expect(errors).toEqual([]);
+  });
+});

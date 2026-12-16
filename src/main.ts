@@ -13,7 +13,9 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (v == null || v === false) continue;
-    if (typeof v === 'function') (el as unknown as Props)[k] = v;
+    // El valor de retorno se descarta: un handler on* que devuelve false cancela la acción del navegador
+    // (p. ej. `() => cond && hacer()` impedía que «Listo» cerrara el <dialog>).
+    if (typeof v === 'function') (el as unknown as Props)[k] = (e: Event) => { v(e); };
     else el.setAttribute(k, v === true ? '' : String(v));
   }
   el.append(...children.filter((c): c is Node | string => c != null && c !== false));
@@ -61,7 +63,7 @@ installSheet.innerHTML = `
   <section><h3>Android · Chrome</h3>
     <ol><li>Abre el menú <span class="glyph">⋮</span></li><li>Toca «Instalar app»</li></ol></section>
   <form method="dialog"><button class="primary wide">Listo</button></form>`;
-installSheet.onclick = (e) => e.target === installSheet && installSheet.close();
+installSheet.onclick = (e) => { if (e.target === installSheet) installSheet.close(); };
 document.body.append(installSheet);
 
 const photoDialog = h('dialog', { class: 'photo-dialog', 'aria-label': 'Foto de la sesión' });
