@@ -26,6 +26,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: npm run test:e2e   # marca: paleta y tipografía en la app construida (Chrome del runner)
       - name: JS < 50 KB gzip
         run: |
           size=$(cat dist/assets/*.js | gzip -9 | wc -c)

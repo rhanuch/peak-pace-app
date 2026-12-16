@@ -1,0 +1,141 @@
+// Integración: la app construida (dist/) respeta la paleta y la tipografía de la marca.
+// Requiere `npm run build` antes y Chrome instalado (CHROME_PATH para otra ruta).
+import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import puppeteer, { type Browser, type Page } from 'puppeteer-core';
+import { preview, type PreviewServer } from 'vite';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+
+const CHROME =
+  process.env.CHROME_PATH ??
+  (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome');
+
+const css = readFileSync('src/style.css', 'utf8');
+const rootBlock = css.match(/:root\s*{[^}]*}/)![0];
+const hex = (s: string) => s.match(/#[0-9a-f]{3,8}\b/gi) ?? [];
+const norm = (c: string) => c.toLowerCase().replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3');
+const TOKENS = new Set(hex(rootBlock).map(norm));
+
+let server: PreviewServer;
+let browser: Browser;
+let page: Page;
+let url: string;
+
+beforeAll(async () => {
+  server = await preview({ logLevel: 'silent', preview: { port: 4190 } });
+  url = server.resolvedUrls!.local[0];
+  browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
+  page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844 });
+  page.on('dialog', (d) => d.accept());
+  await seed();
+}, 60_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+/** Carga datos de ejemplo por la UI de importación, para que se dibujen todas las piezas (PB, gráfico, tarjetas). */
+async function seed() {
+  const t = '2026-12-01T12:00:00.000Z';
+  const backup = {
+    app: 'peak-pace', schemaVersion: 1, exportedAt: t,
+    exercises: [{ id: 'e1', name: 'Wall ball', normalizedName: 'wallball', createdAt: t }],
+    sessions: ['2026-12-01', '2026-12-08'].map((date, i) => ({ id: `s${i}`, date, createdAt: t, updatedAt: t })),
+    sessionExercises: [0, 1].map((i) => ({ id: `x${i}`, sessionId: `s${i}`, exerciseId: 'e1', position: 0, weightUnit: 'kg', createdAt: t })),
+    exerciseSets: [0, 1].map((i) => ({ id: `w${i}`, sessionExerciseId: `x${i}`, position: 0, reps: 20, weight: 9 + i, isPersonalBest: i === 1, createdAt: t })),
+  };
+  const file = join(mkdtempSync(join(tmpdir(), 'peak-pace-')), 'backup.json');
+  writeFileSync(file, JSON.stringify(backup));
+  await page.goto(`${url}#/settings`, { waitUntil: 'networkidle0' });
+  const imported = new Promise((r) => page.once('dialog', r));
+  await (await page.$('input[type=file]'))!.uploadFile(file);
+  await imported;
+}
+
+const VIEWS: Record<string, string> = {
+  inicio: '#/',
+  sesión: '#/sessions/s1',
+  ejercicios: '#/exercises',
+  historial: '#/exercises/e1',
+  ajustes: '#/settings',
+};
+
+async function open(hash: string) {
+  await page.goto(url + hash);
+  await page.waitForSelector('main');
+  if (hash.startsWith('#/sessions/')) await page.type('#add-exercise', 'nuevo'); // muestra «Crear «nuevo»»
+}
+
+/** Colores y fuentes que el navegador realmente aplica a cada elemento visible. */
+const audit = () =>
+  page.evaluate(async () => {
+    await document.fonts.ready;
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const norm = (c: string) => { ctx.fillStyle = '#123456'; ctx.fillStyle = c; return ctx.fillStyle.toLowerCase(); };
+    const props = ['color', 'background-color', 'border-top-color', 'border-bottom-color', 'border-left-color', 'border-right-color'];
+    const colors: string[] = [];
+    const fonts: { el: string; family: string }[] = [];
+    for (const el of document.querySelectorAll<HTMLElement | SVGElement>('#app *')) {
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      const name = `${el.tagName.toLowerCase()}${el.getAttribute('class') ? '.' + el.getAttribute('class')!.replace(/ /g, '.') : ''}`;
+      const ps = el instanceof SVGElement ? [...props, 'fill', 'stroke'] : props;
+      for (const p of ps) {
+        const v = cs.getPropertyValue(p);
+        if (!v || v === 'none' || v === 'transparent' || /rgba\(.*,\s*0\)$/.test(v)) continue;
+        colors.push(`${norm(v)} ← ${name} ${p}`);
+      }
+      if ([...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim()) || el instanceof HTMLInputElement)
+        fonts.push({ el: name, family: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim() });
+    }
+    return {
+      colors,
+      fonts,
+      michromaLoaded: [...document.fonts].some((f) => f.family.replace(/["']/g, '') === 'Michroma' && f.status === 'loaded'),
+    };
+  });
+
+describe('marca en el código', () => {
+  test('style.css define los colores solo en :root', () => {
+    expect(hex(css.replace(rootBlock, ''))).toEqual([]);
+    expect(css).not.toMatch(/\brgba?\(|\bhsla?\(/);
+  });
+
+  test('manifest e index.html usan los colores de la marca', () => {
+    const manifest = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8'));
+    const themeColor = readFileSync('index.html', 'utf8').match(/name="theme-color" content="([^"]+)"/)![1];
+    for (const c of [manifest.theme_color, manifest.background_color, themeColor]) expect(TOKENS).toContain(norm(c));
+  });
+});
+
+describe.each(Object.entries(VIEWS))('vista %s', (_, hash) => {
+  test('solo usa colores de la paleta y las dos familias tipográficas', async () => {
+    await open(hash);
+    const { colors, fonts, michromaLoaded } = await audit();
+    expect(michromaLoaded, 'Michroma debe cargarse desde dist/').toBe(true);
+    expect(colors.filter((c) => !TOKENS.has(c.split(' ← ')[0]))).toEqual([]);
+    expect(fonts.filter((f) => f.family !== 'Michroma' && f.family !== 'system-ui')).toEqual([]);
+  });
+
+  test('títulos, PB y cifras destacadas van en Michroma', async () => {
+    await open(hash);
+    const display = await page.$$eval('h1, h2, .badge, .pb-card strong', (els) =>
+      els.map((e) => getComputedStyle(e).fontFamily.split(',')[0].replace(/["']/g, '').trim()));
+    expect(display.length).toBeGreaterThan(0);
+    expect(new Set(display)).toEqual(new Set(['Michroma']));
+  });
+});
+
+test('el acento lima marca la acción principal y los PB', async () => {
+  const accent = norm(rootBlock.match(/--accent:\s*(#[0-9a-f]+)/i)![1]);
+  await open('#/exercises/e1');
+  const pb = await page.$eval('.sets li.pb', (e) => getComputedStyle(e).color);
+  const card = await page.$eval('.pb-card', (e) => getComputedStyle(e).borderTopColor);
+  await open('#/');
+  const primary = await page.$eval('button.primary', (e) => getComputedStyle(e).backgroundColor);
+  const toHex = (rgb: string) => '#' + rgb.match(/\d+/g)!.slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('');
+  expect([pb, card, primary].map(toHex)).toEqual([accent, accent, accent]);
+});

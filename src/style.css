@@ -13,6 +13,7 @@
   --muted: #a3ab95;
   --accent: #d7f25a;
   --accent-text: #11140d;
+  --photo-bg: #000;
   --display: 'Michroma', system-ui, sans-serif;
   --danger: #f87171;
   color-scheme: dark;
@@ -82,8 +83,8 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .photo-thumb { padding: 0; border: none; background: none; width: 100%; }
 .photo-thumb img { width: 100%; max-height: 40vh; object-fit: cover; border-radius: 12px; display: block; }
 .photo { display: flex; flex-direction: column; gap: 0.5rem; }
-.photo-dialog { padding: 0; border: none; background: #000; max-width: 100vw; max-height: 100vh; width: 100vw; height: 100vh; }
-.photo-dialog::backdrop { background: #000; }
+.photo-dialog { padding: 0; border: none; background: var(--photo-bg); max-width: 100vw; max-height: 100vh; width: 100vw; height: 100vh; }
+.photo-dialog::backdrop { background: var(--photo-bg); }
 .photo-dialog img { width: 100%; height: 100%; object-fit: contain; touch-action: pinch-zoom; }
 .photo-dialog .close { position: fixed; top: max(0.5rem, env(safe-area-inset-top)); right: 0.5rem; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }

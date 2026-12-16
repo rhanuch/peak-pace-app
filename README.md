@@ -11,7 +11,8 @@ Requiere Node 24 (`.nvmrc`).
 ```sh
 npm install
 npm run dev       # desarrollo (sin service worker)
-npm test
+npm test                           # unitarios
+npm run build && npm run test:e2e  # integración de marca (usa Chrome; CHROME_PATH si no está en la ruta estándar)
 npm run build && npm run preview   # build de producción, con offline
 ```
 
