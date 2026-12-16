@@ -150,7 +150,7 @@ async function homeView() {
           ))))
       : h('p', { class: 'empty' }, 'Aún no hay sesiones. Crea la primera.'),
     !isInstalled && h('details', { class: 'install' },
-      h('summary', {}, '📲 ¿Cómo instalarla como app?'),
+      h('summary', {}, '¿Cómo instalar la app?'),
       h('p', {}, h('strong', {}, 'iPhone: '), 'abre esta página en Safari, toca Compartir y luego «Agregar a inicio».'),
       h('p', {}, h('strong', {}, 'Android: '), 'en Chrome, abre el menú ⋮ y toca «Instalar app».'),
       h('p', { class: 'muted' }, 'Así se abre a pantalla completa, funciona sin conexión y el navegador no borra tus datos por inactividad.'),
